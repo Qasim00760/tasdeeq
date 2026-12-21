@@ -296,6 +296,16 @@ class Fake:
         return Reading.model_validate_json(path.read_bytes()), {}
 
 
+def wire_schema(node):
+    """Drop size and range limits that Gemini rejects. Reading still enforces them."""
+    limits = {"maxLength", "minLength", "maxItems", "minimum", "maximum"}
+    if isinstance(node, dict):
+        return {k: wire_schema(v) for k, v in node.items() if k not in limits}
+    if isinstance(node, list):
+        return [wire_schema(v) for v in node]
+    return node
+
+
 def encoded(data):
     return base64.b64encode(data).decode()
 
@@ -325,7 +335,7 @@ class Gemini:
                 ],
                 "generationConfig": {
                     "responseMimeType": "application/json",
-                    "responseJsonSchema": Reading.model_json_schema(),
+                    "responseJsonSchema": wire_schema(Reading.model_json_schema()),
                 },
             },
         )

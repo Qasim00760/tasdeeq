@@ -33,6 +33,9 @@ def test_contract(provider, bad, monkeypatch):
             assert (
                 json["contents"][0]["parts"][1]["inlineData"]["mimeType"] == "image/png"
             )
+            schema = str(json["generationConfig"]["responseJsonSchema"])
+            for limit in ("maxLength", "minLength", "maxItems", "minimum", "maximum"):
+                assert limit not in schema
             body = {"candidates": [{"content": {"parts": [{"text": payload}]}}]}
         else:
             assert json["messages"][0]["content"][1]["image_url"]["url"].startswith(
