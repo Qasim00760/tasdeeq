@@ -12,9 +12,22 @@ A clerk needs to know why an invoice is held, whether the supplier changed its b
 - Check required fields, arithmetic, duplicates, account changes, tax and QR values. Match ordered and previously billed quantities with two-way PO matching.
 - Require independent sign-off, optionally by two people. Review changes and export approved records as Excel, CSV, JSON or a signed webhook.
 - Import suppliers and purchase orders with CSV templates. Configure rules with effective dates, roles and delivery.
-- Compare the measured baseline with future Gemini results in Quality.
+- Compare the measured Gemini results with a simple text baseline in Quality.
 
 ![Sample workspace overview](public/overview.png)
+
+## Measured results
+
+`gemini-3.5-flash-lite` read 72 held-out synthetic invoices from three layouts. The score covers ten key fields: invoice number, issue and due dates, supplier, tax number, IBAN, currency, subtotal, tax amount and total.
+
+| Invoices | Fields read correctly |
+|---|---|
+| All | 95.6% (674/705) |
+| English | 100.0% (235/235) |
+| Bilingual | 99.6% (234/235) |
+| Arabic | 87.2% (205/235) |
+
+Known weaknesses: Arabic invoice numbers were correct in 13 of 23 cases, often because the Arabic zero is printed as a small dot. Of the 18 invoices with at least one reading error, 5 still passed the blocking checks and one of those showed no warning, so a person must review before approval. These documents are synthetic and real invoices may score differently. See the [full report](docs/evaluation.md).
 
 ## Windows 11 without Docker
 
@@ -104,7 +117,7 @@ npm.cmd audit --audit-level=high
 python -m scripts.evaluate --refresh
 ```
 
-The last command generates 288 fictional documents and ground truth in `.local/dataset-v3`, scores three held-out layouts and updates both [the report](docs/evaluation.md) and `public/quality.json`. Rebuild static hosting after a new report. **[Measured PDF text baseline by language, layout and format](docs/baseline.md)** on 72 test documents recovered 19/69 invoice numbers and 18/69 totals. Arabic totals were 0/23. These results concern the baseline only. Data is synthetic. The report states how many Gemini responses exist. Do not quote a Gemini score until it says 72 of 72.
+The last command generates 288 fictional documents and ground truth in `.local/dataset-v3`, scores three held-out layouts and updates both [the report](docs/evaluation.md) and `public/quality.json`. Rebuild static hosting after a new report. **[Measured PDF text baseline by language, layout and format](docs/baseline.md)** on 72 test documents recovered 19/69 invoice numbers and 18/69 totals. Arabic totals were 0/23. These two counts concern the baseline only. The Gemini run is complete at 72 of 72 responses. Data is synthetic.
 
 For live validation, confirm quota and data handling first. Run `notepad .env` in the cloned folder. Copy your server key from Google AI Studio → API keys into `GEMINI_API_KEY` and set `GEMINI_MODEL` to a model enabled for your project. Save and close. Keep `PROVIDER=fake` for the recorded demo. The evaluation uses the key directly. Print `public/samples/clean.pdf`, photograph it without people or private information and save the photo at `.local/phone.jpg`. Run `python -m scripts.live_smoke .local/phone.jpg` to send five sample documents, including the instruction test. Results are in `.local/live-smoke.json`. Run `python -m scripts.evaluate --live` to score the 72 held-out cases. Expect a summary with the cached test count. Only 72 of 72 indicates a complete run. Open `docs/evaluation.md` to review the scores. Rerun the same command to resume from `evaluation/responses`, which is committed so the report can be reproduced without a key. The same run is available on GitHub: add the repository secret `GEMINI_API_KEY`, then open **Actions → Evaluate Gemini → Run workflow**. It saves its results to the main branch. Evaluation and smoke commands use the key directly and do not consume the web app's database quota counter. Set `PROVIDER=gemini` and restart both server processes to enable live app uploads.
 
