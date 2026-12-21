@@ -1,0 +1,17 @@
+upload/
+.codex/
+.env*
+!.env.example
+*.db*
+.local/
+.venv/
+__pycache__/
+*.pyc
+.*_cache/
+node_modules/
+dist/
+test-results/
+playwright-report/
+*.log
+history.bundle
+build/
