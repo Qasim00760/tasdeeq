@@ -131,7 +131,7 @@ def stabilize(d):
     """Give embedded items fixed names so files are identical on every run. The
     PDF library adds a random part and a counter that never resets. Saved
     responses are matched by file digest."""
-    pattern = re.compile(rb"fz(?:Frm|Img)-.{11}-(\d+)")
+    pattern = re.compile(rb"fz(?:Frm|Img)-[^\s/]+-(\d+)")
     found = {}
     for xref in range(1, d.xref_length()):
         data = d.xref_object(xref, compressed=True).encode()

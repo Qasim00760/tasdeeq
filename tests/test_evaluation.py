@@ -8,7 +8,7 @@ import pytest
 from app.extract import Fake, Gemini, locate
 from scripts import evaluate
 from scripts.evaluate import scores
-from scripts.generate import CASES, document, truth
+from scripts.generate import CASES, document, stabilize, truth
 
 from .test_read import sample
 
@@ -112,3 +112,13 @@ def test_unusable_answer_counts_as_wrong(monkeypatch):
 def test_samples_are_identical_on_every_run():
     for case in (0, 7, 8, CASES.index("qr")):
         assert document(truth(0, case))[0] == document(truth(0, case))[0]
+
+
+@pytest.mark.parametrize("name", ["FOB1YQR-8M", "FOBzKCg-zwk", "a-1-b2"])
+def test_random_item_names_of_any_length_are_removed(name):
+    with pdf.open() as d:
+        d.new_page()
+        xref = d.get_new_xref()
+        d.update_object(xref, f"<</fzFrm-{name}-12 1 0 R/fzImg-{name}-9 1 0 R>>")
+        stabilize(d)
+        assert d.xref_object(xref, compressed=True) == "<</item-1 1 0 R/item-0 1 0 R>>"
