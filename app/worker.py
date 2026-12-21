@@ -167,17 +167,23 @@ def tick():
 
 def run():
     print("Worker ready", flush=True)
-    from .demo import cleanup
+    from .demo import cleanup, prepare
 
-    sweep = 0.0
+    sweep = spare = 0.0
     while True:
         try:
             if time.monotonic() > sweep:
                 sweep = time.monotonic() + 60
                 while cleanup():
                     pass
-            if not tick():
-                time.sleep(1)
+            if tick():
+                continue
+            # Refill demos only when no invoice is waiting. Back off if it fails.
+            if time.monotonic() > spare:
+                spare = time.monotonic() + 60
+                prepare()
+                spare = time.monotonic() + 5
+            time.sleep(1)
         except Exception as exc:
             print("Worker exception", type(exc).__name__, flush=True)
             time.sleep(2)

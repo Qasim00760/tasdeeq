@@ -12,6 +12,8 @@ from .files import storage
 from .invoices import enqueue
 
 router = APIRouter()
+SPARE = "Spare sample workspace"
+SPARES = 2
 
 
 class Entry(BaseModel):
@@ -87,6 +89,50 @@ def seed(c, org):
             )
 
 
+def prepare():
+    """Seed one spare workspace if too few are waiting. Nobody can sign in to it
+    until a visitor claims it, and unclaimed ones expire like any other demo."""
+    with engine.begin() as c:
+        # One worker at a time, also while an old and a new release overlap.
+        if not sql(c, "SELECT pg_try_advisory_xact_lock(8272001)").scalar():
+            return False
+        ready = sql(
+            c,
+            """SELECT count(*) FROM organizations WHERE name=:n AND demo_key IS NULL
+            AND NOT deleting AND expires_at>now()+interval '1 hour'""",
+            n=SPARE,
+        ).scalar_one()
+        if ready >= SPARES:
+            return False
+        org = sql(
+            c,
+            "INSERT INTO organizations(name,expires_at) VALUES(:n,now()+interval '12 hours') RETURNING id",
+            n=SPARE,
+        ).scalar_one()
+        seed(c, str(org))
+        return True
+
+
+def claim_spare(c, h):
+    """Give one waiting workspace to a single visitor and start its hour."""
+    org = sql(
+        c,
+        """UPDATE organizations SET name='Sample workspace',demo_key=:h,expires_at=now()+interval '1 hour'
+        WHERE id=(SELECT id FROM organizations WHERE name=:n AND demo_key IS NULL AND NOT deleting
+        AND expires_at>now() ORDER BY expires_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id""",
+        h=h,
+        n=SPARE,
+    ).scalar()
+    if org:
+        # A spare can be prepared just before a new month starts.
+        sql(
+            c,
+            "UPDATE invoices SET approved_at=now() WHERE organization_id=:o AND status='approved'",
+            o=org,
+        )
+    return org
+
+
 @router.post("/demo")
 def demo(body: Entry, request: Request):
     limit("demo:" + str(request.client.host if request.client else "guest"), 30)
@@ -101,7 +147,7 @@ def demo(body: Entry, request: Request):
             ).scalar()
             if not org:
                 raise HTTPException(401, "Sample workspace expired. Start a new demo.")
-        else:
+        elif not (org := claim_spare(c, h)):
             org = sql(
                 c,
                 "INSERT INTO organizations(name,expires_at,demo_key) VALUES('Sample workspace',now()+interval '1 hour',:h) RETURNING id",

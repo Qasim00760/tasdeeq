@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
 from app.db import engine, sql
-from app.demo import cleanup
+from app.demo import SPARE, SPARES, cleanup, prepare
 from app.main import app
 
 
@@ -23,3 +23,66 @@ def test_demo():
             )
     assert cleanup() and cleanup()
     assert c.get("/api/v1/me").status_code == 401
+
+
+def test_spare_workspaces():
+    def spares():
+        with engine.begin() as db:
+            return {
+                str(x)
+                for x in sql(
+                    db,
+                    "SELECT id FROM organizations WHERE name=:n AND demo_key IS NULL",
+                    n=SPARE,
+                ).scalars()
+            }
+
+    # A worker used with this database earlier may have left spares behind.
+    with engine.begin() as db:
+        sql(
+            db,
+            "UPDATE organizations SET expires_at=now()-interval '1 minute' WHERE name=:n",
+            n=SPARE,
+        )
+    while cleanup():
+        pass
+    made = [prepare() for _ in range(SPARES + 1)]
+    assert made == [True] * SPARES + [False]
+    waiting = spares()
+    assert len(waiting) == SPARES
+    seen = []
+    try:
+        # One visitor more than there are spares still gets a workspace.
+        for _ in range(SPARES + 1):
+            c = TestClient(app)
+            r = c.post("/api/v1/demo", json={"role": "clerk"}).json()
+            c.headers.update({"Authorization": "Bearer " + r["token"]})
+            seen.append(c.get("/api/v1/me").json()["user"]["org"])
+            assert c.get("/api/v1/me").json()["provider"] == "fake"
+            assert len(c.get("/api/v1/invoices").json()) == 3
+            assert c.get("/api/v1/overview").json()["approved"] == 1
+            # Switching roles stays in the same workspace.
+            again = c.post(
+                "/api/v1/demo",
+                json={"role": "approver", "workspace": r["workspace"]},
+            ).json()
+            c.headers.update({"Authorization": "Bearer " + again["token"]})
+            assert c.get("/api/v1/me").json()["user"]["org"] == seen[-1]
+        assert len(set(seen)) == SPARES + 1 and waiting < set(seen)
+        assert not spares()
+        with engine.begin() as db:
+            left = sql(
+                db,
+                "SELECT max(extract(epoch FROM expires_at-now())) FROM organizations WHERE id=ANY(cast(:o as uuid[]))",
+                o=seen,
+            ).scalar()
+        assert left <= 3600
+    finally:
+        with engine.begin() as db:
+            sql(
+                db,
+                "UPDATE organizations SET expires_at=now()-interval '1 minute' WHERE id=ANY(cast(:o as uuid[]))",
+                o=[*seen, *waiting],
+            )
+        while cleanup():
+            pass
