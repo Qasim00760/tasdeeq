@@ -7,7 +7,7 @@ concurrency:
 jobs:
   evaluate:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 180
     env:
       # Imported by the app settings. The evaluation never connects to it.
       DATABASE_URL: postgresql+psycopg://postgres@localhost/postgres

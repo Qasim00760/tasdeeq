@@ -48,8 +48,8 @@ KEY_FIELDS = [
 def request(raw, mime):
     """Return an entry to cache, or None if the service is unavailable. An answer
     that stays unusable is kept as a failure so it cannot raise the scores."""
-    problem, ms = "", 0
-    for wait in (10, 30, 60, 0):
+    unusable = 0
+    for wait in (10, 30, 60, 120, 240, 300, 0):
         start = time.monotonic()
         try:
             result, usage = Gemini().read(raw, mime)
@@ -65,13 +65,15 @@ def request(raw, mime):
             print("Service error:", code or type(e).__name__, flush=True)
             if code and code != 429 and code < 500:
                 return None
-            problem = ""
         except (ValueError, LookupError, TypeError) as e:
+            unusable += 1
             problem = type(e).__name__
             ms = int(1000 * (time.monotonic() - start))
             print("Unusable answer:", problem, flush=True)
+            if unusable == 4:
+                return {"failed": problem, "ms": ms, "usage": {}, "cost": None}
         time.sleep(wait)
-    return {"failed": problem, "ms": ms, "usage": {}, "cost": None} if problem else None
+    return None
 
 
 def baseline(data):

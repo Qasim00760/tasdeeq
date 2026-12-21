@@ -82,11 +82,11 @@ def answers(monkeypatch, *steps):
 
 
 def test_live_request_retries_then_succeeds(monkeypatch):
-    entry, _ = answers(monkeypatch, 503, "bad", "ok")
+    entry, _ = answers(monkeypatch, *[503] * 5, "bad", "ok")
     assert entry["reading"]["fields"]["invoice_number"]["value"] == "INV-201"
 
 
-@pytest.mark.parametrize("steps", [[429] * 4, ["bad", 503, 503, 503], [403, "ok"]])
+@pytest.mark.parametrize("steps", [[429] * 7, ["bad", *[503] * 6], [403, "ok"]])
 def test_unavailable_service_is_not_scored(monkeypatch, steps):
     assert answers(monkeypatch, *steps)[0] is None
 
