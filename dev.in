@@ -1,0 +1,9 @@
+-r requirements.in
+pytest
+ruff
+mypy
+pip-audit
+qrcode
+openpyxl
+playwright
+detect-secrets

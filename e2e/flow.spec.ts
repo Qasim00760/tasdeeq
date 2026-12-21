@@ -1,0 +1,195 @@
+import { test, expect, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { execFileSync } from "node:child_process";
+const btn = (p: Page, name: string) =>
+  p.getByRole("button", { name, exact: true });
+async function nav(p: Page, name: string) {
+  if (
+    (await btn(p, "Menu").isVisible()) &&
+    !(await p.getByRole("navigation").isVisible())
+  )
+    await btn(p, "Menu").click();
+  await p
+    .getByRole("navigation")
+    .getByRole("button", { name: new RegExp("^" + name) })
+    .click();
+}
+async function enter(p: Page) {
+  await p.goto("/");
+  await btn(p, "Enter as Clerk").click();
+  await expect(p.getByText("Recent invoices")).toBeVisible();
+}
+test("mixed upload, review by keyboard, approval, export and history", async ({
+  page: p,
+}) => {
+  await enter(p);
+  await p
+    .locator("input[type=file]")
+    .setInputFiles([
+      "public/samples/clean.pdf",
+      "public/samples/correct.pdf",
+      "public/samples/instructions.pdf",
+    ]);
+  await expect(p.locator("tr").filter({ hasText: "INV-201" })).toContainText(
+    "Ready for approval",
+    { timeout: 15000 },
+  );
+  await expect(p.locator("tr").filter({ hasText: "INV-203" })).toContainText(
+    "Ready for approval",
+    { timeout: 15000 },
+  );
+  await expect(p.locator("tr").filter({ hasText: "INV-202" })).toContainText(
+    "Needs review",
+  );
+  await btn(p, "INV-202").focus();
+  await p.keyboard.press("Enter");
+  await expect(p.getByText(/Line items add up/)).toBeVisible();
+  for (
+    let i = 0;
+    i < 35 &&
+    !(await p
+      .getByLabel("Subtotal", { exact: true })
+      .evaluate((el) => document.activeElement === el));
+    i++
+  )
+    await p.keyboard.press("Tab");
+  await expect(p.getByLabel("Subtotal", { exact: true })).toBeFocused();
+  await expect(p.locator(".source")).toContainText("870");
+  await p.keyboard.press("Control+a");
+  await p.keyboard.type("840");
+  await p.keyboard.press("Control+Enter");
+  await expect(p.locator(".badge")).toContainText("Ready for approval");
+  await btn(p, "History").click();
+  await expect(p.getByText(/Edited ·/)).toBeVisible();
+  await btn(p, "Switch to Approver").click();
+  await btn(p, "INV-202").click();
+  await p.getByLabel("Decision comment").fill("Verified printed subtotal");
+  await btn(p, "Approve").click();
+  await expect(p.locator(".badge")).toHaveText("Approved");
+  await nav(p, "Invoices");
+  await p.getByLabel("Select INV-202").check();
+  const file = p.waitForEvent("download");
+  await btn(p, "Export selected").click();
+  expect((await file).suggestedFilename()).toBe("invoices.xlsx");
+  await expect(p.locator("tr").filter({ hasText: "INV-202" })).toContainText(
+    "Exported",
+  );
+  await btn(p, "INV-202").click();
+  await btn(p, "History").click();
+  await expect(p.getByText(/Exported ·/)).toBeVisible();
+  await expect(p.getByText(/Verified printed subtotal/)).toBeVisible();
+});
+for (const width of [1440, 768, 375]) {
+  test(
+    "screen and accessibility checks " + width,
+    async ({ page: p }, info) => {
+      await p.setViewportSize({ width, height: 960 });
+      const errors: string[] = [];
+      async function inspect(name: string) {
+        await p.evaluate(() => document.fonts.ready);
+        await p.evaluate(() =>
+          Promise.all(Array.from(document.images).map((i) => i.decode())),
+        );
+        await p.screenshot({
+          path: info.outputPath(name + ".png"),
+          fullPage: true,
+        });
+        if (
+          process.env.CAPTURE === "1" &&
+          width === 1440 &&
+          ["review", "overview"].includes(name)
+        )
+          await p.screenshot({ path: "public/" + name + ".png" });
+        const overflow = await p.evaluate(
+          () => document.documentElement.scrollWidth > window.innerWidth,
+        );
+        if (overflow) errors.push(name + ": overflow");
+        const { violations } = await new AxeBuilder({ page: p })
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+          .analyze();
+        for (const v of violations)
+          if (["serious", "critical"].includes(v.impact || ""))
+            errors.push(
+              [name, v.id, v.nodes[0].target, v.nodes[0].failureSummary].join(
+                " ",
+              ),
+            );
+      }
+      await p.goto("/");
+      await inspect("public");
+      await enter(p);
+      await inspect("overview");
+      await nav(p, "Invoices");
+      await btn(p, "INV-204").waitFor();
+      await inspect("invoices");
+      await btn(p, "INV-204").click();
+      await p.locator(".sheet img").waitFor();
+      await inspect("review");
+      for (const screen of [
+        "Suppliers",
+        "Purchase orders",
+        "Quality",
+        "Approvals",
+      ]) {
+        await nav(p, screen);
+        await p.getByRole("heading", { name: screen, exact: true }).waitFor();
+        if (screen === "Quality")
+          await expect(p.getByText("Text-layer baseline")).toBeVisible();
+        if (screen === "Purchase orders" || screen === "Suppliers")
+          await p.locator("summary").first().waitFor();
+        await inspect(screen);
+      }
+      const token = execFileSync("python", ["-m", "tests.browser_admin"], {
+        encoding: "utf8",
+      }).trim();
+      await p.evaluate((t) => sessionStorage.setItem("token", t), token);
+      await p.reload();
+      await p.locator(".work header").waitFor();
+      await nav(p, "Settings");
+      await btn(p, "Save settings").waitFor();
+      await inspect("settings");
+      expect(errors).toEqual([]);
+    },
+  );
+}
+
+test("dashboard filters, review controls, catalog and sign out", async ({
+  page: p,
+}) => {
+  await enter(p);
+  await p.getByRole("button", { name: /Approved this month/ }).click();
+  await expect(p.getByLabel("Filter status")).toHaveValue(
+    "approved_this_month",
+  );
+  await expect(p.locator("tbody tr")).toHaveCount(1);
+  await p.getByLabel("Filter status").selectOption("");
+  await p.getByLabel("Search invoices").fill("204");
+  await btn(p, "INV-204").click();
+  await btn(p, "Zoom in").click();
+  await expect(p.locator(".tools")).toContainText("125%");
+  await btn(p, "Zoom out").click();
+  await btn(p, "Rotate").click();
+  await expect(p.locator(".sheet")).toHaveCSS(
+    "transform",
+    "matrix(0, 1, -1, 0, 0, 0)",
+  );
+  const file = p.waitForEvent("download");
+  await btn(p, "Download original").click();
+  expect((await file).suggestedFilename()).toBe("review.pdf");
+  await btn(p, "Lines").click();
+  await btn(p, "Add line").click();
+  await expect(p.locator("legend")).toHaveCount(2);
+  await btn(p, "Remove line").last().click();
+  await expect(p.locator("legend")).toHaveCount(1);
+  await btn(p, "Checks (3)").click();
+  await p.getByText("Compared values").first().click();
+  await btn(p, "Back to list").click();
+  await nav(p, "Purchase orders");
+  await p.locator("summary").first().click();
+  await expect(p.getByText("Archive boxes")).toBeVisible();
+  await nav(p, "Suppliers");
+  await p.locator("summary").first().click();
+  await expect(p.getByText("XX00SAMPLE").first()).toBeVisible();
+  await btn(p, "Sign out").click();
+  await expect(btn(p, "Enter as Clerk")).toBeVisible();
+});

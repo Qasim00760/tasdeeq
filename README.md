@@ -1,0 +1,119 @@
+# Tasdeeq • invoice processing
+
+**[Deployment guide](docs/deployment.md)** — Supabase, one free Render service and Vercel. The local demo works with the supplied sample PDFs and a PostgreSQL database. No model key is needed for that path.
+
+A clerk needs to know why an invoice is held, whether the supplier changed its bank details, and what was already billed against the order. This application keeps those decisions in Python. The document reader can only return a transcription.
+
+![Reviewing a sample discrepancy](public/review.png)
+
+## What you can do
+
+- Upload mixed PDFs and images, follow the worker, review page evidence and correct amounts or lines.
+- Check required fields, arithmetic, duplicates, account changes, tax and QR values. Match ordered and previously billed quantities with two-way PO matching.
+- Require independent sign-off, optionally by two people. Review changes and export approved records as Excel, CSV, JSON or a signed webhook.
+- Import suppliers and purchase orders with CSV templates. Configure rules with effective dates, roles and delivery.
+- Compare the measured baseline with future Gemini results in Quality.
+
+![Sample workspace overview](public/overview.png)
+
+## Windows 11 without Docker
+
+Use 64-bit Python 3.12, Node.js 24 with npm, Git and PowerShell. Install them from their official Windows installers, enable Python's launcher and reopen PowerShell. Use a short path like `C:\work`. This procedure was exercised on Linux with local Postgres. Windows and hosted Supabase remain unverified.
+
+1. Sign in to GitHub as an authorized user. Run `git clone https://github.com/Qasim00760/tasdeeq.git` and `Set-Location .\tasdeeq`. Run commands from the directory containing `alembic.ini`.
+2. In the Supabase dashboard create a **new Free project**. Save its database password in your password manager. In Storage → Buckets → New bucket create `invoices`, leave public access off and allow PDF, JPEG and PNG up to 10 MB. In **Connect → Session pooler** copy the Postgres URI on port 5432. Leave the password placeholder in place. The app configures the driver and TLS for the Supabase pooler. In Project Settings copy the project URL and under API Keys copy the server secret key. Keep them private.
+3. Run the following commands. If PowerShell prevents npm scripts use `npm.cmd` as shown. Activation is unnecessary.
+
+```powershell
+py -3.12 -m venv .venv
+$env:Path = "$PWD\.venv\Scripts;$env:Path"
+python -m pip install -r requirements-dev.txt
+npm.cmd ci
+Copy-Item .env.example .env
+notepad .env
+```
+
+4. In `.env` set `DATABASE_URL` to the copied URI, `DATABASE_PASSWORD` to the raw database password in single quotes, `SUPABASE_URL` to the project URL without a trailing slash and `SUPABASE_SERVICE_ROLE_KEY` to the server secret. Keep `LOCAL_FILES=false` and `PROVIDER=fake`. Save UTF-8 and close the editor. The name of the secret variable also supports legacy service-role JWTs.
+5. In this terminal start the API and worker together. The supervisor applies migrations and listens on port 8000. For local-only binding use the three-process variant below.
+
+```powershell
+python -m app.serve
+```
+
+6. In another PowerShell terminal in the project directory run `npm.cmd run dev`. Open [localhost:5173](http://localhost:5173) and choose **Enter as Clerk**. Click **Invoices → Subtotal error**, open INV-202 and compare the printed subtotal with the editable field. Enter `840` and press Ctrl+Enter. Switch to Approver, open INV-202, enter a comment and approve. In Invoices select its checkbox and export. [OpenAPI](http://localhost:8000/docs) is served by FastAPI.
+7. Stop both terminals with Ctrl+C. To use real workspace roles, in Supabase Authentication → Users → Add user create and confirm an admin, clerk and approver. Copy the admin UUID. Run `.\.venv\Scripts\python.exe -m scripts.bootstrap "My workspace" ADMIN_UUID` once, substituting the copied ID. Sign in as that administrator and add the remaining UUIDs in Settings. The demo roles only work inside an expiring workspace.
+
+**Local alternative** — use an empty local PostgreSQL 17+ database owned by your login, set `DATABASE_URL` to its SQLAlchemy URI and `LOCAL_FILES=true`. Leave Supabase values empty. This supports the demo and development tests. Supabase password login requires Supabase. For individual processes run `alembic upgrade head` once, then `python -m uvicorn app.main:app --no-access-log`, `python -m app.worker` and `npm.cmd run dev` in separate terminals with the virtual environment on PATH.
+
+### Environment variables
+
+| Variable | Meaning |
+|---|---|
+| DATABASE_URL | Required private PostgreSQL URI, including Supabase Session pooler URIs |
+| DATABASE_PASSWORD | Raw password to override the URI placeholder, omitted for local trusted connections |
+| SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY | Auth and private Storage access on the server |
+| STORAGE_BUCKET, LOCAL_FILES | Private invoices bucket or local development storage |
+| FRONTEND_URL | Exact allowed origin, default http://localhost:5173 |
+| VITE_API_URL | Public API origin only. Omit for the Vite development proxy |
+| PROVIDER | `fake` for the six recorded PDFs or `gemini` for real reading |
+| GEMINI_API_KEY, GEMINI_MODEL | Server secret and model name, default `gemini-3.8-flash` |
+| FALLBACK_URL, FALLBACK_API_KEY, FALLBACK_MODEL | Optional trusted HTTPS multimodal chat completions endpoint. Configure all three or leave blank |
+| DAILY_REQUESTS | Per-organization rolling 24-hour provider call allowance, default 40 including retries |
+| FILE_SIGNING_SECRET | Shared random signing key for multiple API processes. Otherwise generated at startup |
+| WEBHOOK_SECRET | High-entropy HMAC secret shared only with the receiving service |
+| PORT | API supervisor port, default 8000 |
+
+## Architecture
+
+```mermaid
+flowchart TD
+  User[React review desk] --> API[FastAPI]
+  API --> Auth[Supabase Auth]
+  API --> Store[Private documents]
+  API --> DB[(Postgres)]
+  DB --> Worker[Leased Python worker]
+  Store --> Worker
+  Worker --> Reader[Gemini or selected reader]
+  Reader --> Schema[Strict observations]
+  Schema --> Rules[Checks and PO matching]
+  API --> Rules
+  Rules --> DB
+  Worker --> Receiver[Signed webhook]
+```
+
+## Verification and evaluation
+
+Use a **disposable, empty test database**, separate from workspaces with real invoices. Stop other workers. Tests claim jobs from the whole connected queue. In a new PowerShell window put the virtual environment on PATH as above. Set `$env:DATABASE_URL` to the disposable database URI locally. On Linux use `source .venv/bin/activate`, `export` for the same settings, and `npm` or `npx` instead of their .cmd counterparts.
+
+```powershell
+$env:LOCAL_FILES = "true"
+$env:PROVIDER = "fake"
+alembic upgrade head
+npx.cmd playwright install chromium
+ruff check .
+mypy app
+python -m pytest -q
+npm.cmd run lint
+npm.cmd test
+npm.cmd run build
+npm.cmd run e2e
+python -m scripts.verify_secrets
+pip-audit --local
+npm.cmd audit --audit-level=high
+python -m scripts.evaluate --refresh
+```
+
+The last command generates 288 fictional documents and ground truth in `.local/dataset-v2`, scores three held-out layouts and updates both [the report](docs/evaluation.md) and `public/quality.json`. Rebuild static hosting after a new report. **Measured PDF text baseline** on 72 test documents recovered 19/69 invoice numbers and 18/69 totals. Arabic totals were 0/23. These results concern the baseline only. Data is synthetic. **Gemini has not yet run.** No measured line F1, unsafe routing rate, latency or price is available for it.
+
+For live validation, confirm quota and data handling first. Put a key for an authorized project in the local environment. Print `public/samples/clean.pdf`, photograph it without people or private information and save the photo at `.local/phone.jpg`. Run `python -m scripts.live_smoke .local/phone.jpg` to send five sample documents, including the instruction test. Results are in `.local/live-smoke.json`. Run `python -m scripts.evaluate --live` to score the 72 held-out cases. Rerun the same command to resume from `.local/responses`. Evaluation and smoke commands use the key directly and do not consume the web app's database quota counter. Set `PROVIDER=gemini` and restart both server processes to enable live app uploads.
+
+## Limitations
+
+- Recorded mode accepts exact sample bytes. Other valid files enter Failed with a reason. The seeded examples always use synthetic records. A scan has no independent text verification. OCR and layout generalization require real evaluation.
+- Account formats and rates are screening defaults. [Decision notes](docs/decisions.md) explain the country assumptions. QR comparison makes no authenticity or compliance assertion.
+- The free-host arrangement is for a small demonstration. Review [security](docs/security.md), [architecture](docs/architecture.md) and [deployment](docs/deployment.md) before use. The current distribution has no commercial license grant. Check [PyMuPDF licensing](https://pymupdf.readthedocs.io/en/latest/about.html) before redistribution or hosting.
+- [Progress and acceptance evidence](PROGRESS.md) lists outstanding verification. See also the [90-second walkthrough](docs/demo-script.md) and [portfolio wording](docs/portfolio.md).
+
+## Not included
+
+Supplier payments, bank integration, submission to tax authorities, live SAP, Odoo or QuickBooks connectors, email inbox import, a mobile app, billing and model fine-tuning.

@@ -1,0 +1,21 @@
+# Security and operations
+
+## Trust boundaries
+
+- Use a dedicated Supabase project and private bucket. All business tables have RLS enabled with no public access policy. Connect the backend as a trusted database owner. Owner access bypasses RLS. Explicit organization filters, composite keys, server role checks and tests protect API requests. Never expose database credentials or server keys to Vite.
+- Passwords go to Supabase Auth over HTTPS. The application stores only hashed one-hour session tokens in PostgreSQL. A browser holds the bearer token in sessionStorage. Logging out revokes the current token. A membership change revokes that user's sessions for the organization. Protect against XSS and avoid untrusted browser extensions.
+- Signed document paths expire in 90 seconds, include the page and identity context, and also require the active session. Filenames cannot affect storage keys. Browser previews are server-rendered images. Do not open original untrusted PDFs in unsafe readers.
+- API and worker logging avoid invoice content, credentials and banking fields. Disable body and query-string logging at any added proxy. Audit rows, exports, backups and provider responses **do** contain sensitive information. Restrict access and establish retention and backup rules before processing real data. Audit events cannot be directly modified or truncated by normal SQL. Database owners can alter schema and triggers. Expired demo data is removed as a unit.
+- Login and demo rates use the caller address. The application also limits logins by email, uploads by workspace and provider calls by workspace per 24-hour window. Use a trusted proxy and edge rate limits in a public deployment. Enforce a global budget at the provider. A new demo workspace has its own allowance.
+- A known request size is required for mutations. Content is checked as PDF, PNG or JPEG. Files must fit 10 MiB, 10 pages and the configured dimension limits. At the edge enforce an 11 MiB request ceiling including multipart overhead. PDF rendering needs resources. Isolate the service and monitor memory under load. Consider malware scanning and further sandboxing for production.
+- The model processes document data without tools. Output is untrusted until validated. Independent arithmetic and human review remain necessary even if all evidence is found. Demo roles can be switched for demonstration. Do not use the demo to enforce separation of real personnel. Only use fictional files. Review [Google's terms](https://ai.google.dev/gemini-api/terms) and your own data-processing requirements before enabling a provider. A configured fallback also receives document images.
+
+## Delivery
+
+Only admins configure a public HTTPS receiver. DNS results are checked before each delivery and a validated IP is pinned while preserving hostname verification. Redirects are disabled. Also restrict network egress at deployment. The webhook uses the exact JSON bytes as the body. Recompute HMAC-SHA256 with WEBHOOK_SECRET over the ASCII Unix timestamp, a period and the raw body. Compare the lowercase hexadecimal digest to X-Signature in constant time. Check X-Timestamp freshness and deduplicate on Idempotency-Key before ingestion. The worker logs up to four attempts with exponential backoff. A receiver failure is visible in history. A terminal failure needs operator investigation. Queuing a webhook locks the exported records.
+
+## Verification
+
+Use a disposable empty test database. Run the commands in README. Contract tests use simulated HTTP responses and include invalid data. Webhook tests simulate a 503 then 204 and verify signature and duplicate suppression. They do not contact an external receiver. File isolation tests use the private local adapter. A separate hosted smoke check should open two unrelated workspaces, confirm a 404 for cross-workspace invoice and ticket requests, a 403 for a copied link with the other token, and verify that a public bucket URL cannot download the file.
+
+The release scan checks all reachable Git file blobs and build assets for credential patterns and uses detect-secrets on text. Npm SHA-512 integrity metadata is recognized and minified statements separated for keyword scanning. This detects known patterns, not every possible secret. Rotate any exposed credential at the issuer and investigate before release.

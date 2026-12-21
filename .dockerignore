@@ -1,0 +1,13 @@
+*
+!app/
+!app/**
+!migrations/
+!migrations/**
+!alembic.ini
+!records/
+!records/**
+!public/
+!public/samples/
+!public/samples/**
+!requirements.txt
+**/__pycache__/

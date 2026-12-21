@@ -1,0 +1,14 @@
+fastapi
+uvicorn
+python-multipart
+sqlalchemy
+psycopg[binary]
+alembic
+pydantic-settings
+httpx
+pymupdf
+pillow
+hijridate
+zxing-cpp
+xlsxwriter
+urllib3

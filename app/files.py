@@ -1,0 +1,45 @@
+from pathlib import Path
+from uuid import UUID
+
+import httpx
+
+from .db import cfg
+
+
+def storage(action, org, i, data=None, mime=None):
+    key = f"{UUID(str(org))}/{UUID(str(i))}"
+    if cfg.local_files:
+        path = Path(".local/private") / key
+        if action == "get":
+            return path.read_bytes()
+        if action == "delete":
+            path.unlink(missing_ok=True)
+        if action == "put":
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        return
+    route = "authenticated/" if action == "get" else ""
+    root = (
+        cfg.supabase_url.rstrip("/")
+        + "/storage/v1/object/"
+        + route
+        + cfg.storage_bucket
+    )
+    h = {"apikey": cfg.supabase_service_role_key}
+    if not cfg.supabase_service_role_key.startswith("sb_secret_"):
+        h["Authorization"] = "Bearer " + cfg.supabase_service_role_key
+    if action == "delete":
+        r = httpx.request(
+            "DELETE", root, json={"prefixes": [key]}, headers=h, timeout=25
+        )
+    elif action == "put":
+        r = httpx.post(
+            root + "/" + key,
+            content=data,
+            headers={**h, "Content-Type": mime},
+            timeout=35,
+        )
+    else:
+        r = httpx.get(root + "/" + key, headers=h, timeout=35)
+    r.raise_for_status()
+    return r.content

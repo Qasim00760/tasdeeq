@@ -1,0 +1,50 @@
+name: Verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres@localhost/postgres
+      LOCAL_FILES: "true"
+      PROVIDER: fake
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Record checked-out tree
+        run: |
+          git rev-parse 'HEAD^{tree}'
+          git ls-files | wc -l
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: pip install -r requirements-dev.txt
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: alembic upgrade head
+      - run: ruff check . && mypy app && python -m pytest
+      - run: npm run lint && npm test && npm run build
+      - run: npm run e2e
+      - run: python -m scripts.evaluate --refresh && git diff --exit-code docs/evaluation.md public/quality.json
+      - run: python -m scripts.verify_secrets
+      - run: npm audit --audit-level=high && pip-audit --local
+      - name: Check combined API and worker image
+        run: |
+          docker build -t tasdeeq-check .
+          docker run --detach --name tasdeeq-check --network host --memory 512m \
+            --env DATABASE_URL --env PROVIDER --env PORT=8123 tasdeeq-check
+          trap 'docker logs tasdeeq-check && docker rm -f tasdeeq-check' EXIT
+          curl --fail --retry 20 --retry-connrefused --retry-delay 2 http://127.0.0.1:8123/api/v1/health | grep -F '"ok":true'
+          docker logs tasdeeq-check 2>&1 | grep -F 'Worker ready'

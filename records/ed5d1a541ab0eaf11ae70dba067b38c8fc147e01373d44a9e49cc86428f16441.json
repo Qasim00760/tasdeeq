@@ -1,0 +1,93 @@
+{
+  "fields": {
+    "type": {
+      "value": "invoice",
+      "page": 1,
+      "source": "INVOICE"
+    },
+    "invoice_number": {
+      "value": "INV-205",
+      "page": 1,
+      "source": "INV-205"
+    },
+    "issue_date": {
+      "value": "2026-03-10",
+      "page": 1,
+      "source": "2026-03-10"
+    },
+    "issue_time": null,
+    "due_date": {
+      "value": "2026-04-09",
+      "page": 1,
+      "source": "2026-04-09"
+    },
+    "po_number": null,
+    "currency": {
+      "value": "SAR",
+      "page": 1,
+      "source": "SAR"
+    },
+    "language": {
+      "value": "en",
+      "page": 1,
+      "source": "INVOICE"
+    },
+    "supplier": {
+      "value": "Palm Stationery",
+      "page": 1,
+      "source": "Palm Stationery"
+    },
+    "supplier_ar": null,
+    "tax_number": {
+      "value": "300000000000003",
+      "page": 1,
+      "source": "300000000000003"
+    },
+    "address": null,
+    "iban": null,
+    "buyer": {
+      "value": "Demo Trading Co.",
+      "page": 1,
+      "source": "Demo Trading Co."
+    },
+    "buyer_tax_number": null,
+    "subtotal": {
+      "value": "1500",
+      "page": 1,
+      "source": "1500"
+    },
+    "discount": null,
+    "tax_rate": {
+      "value": "15",
+      "page": 1,
+      "source": "15"
+    },
+    "tax_amount": {
+      "value": "225",
+      "page": 1,
+      "source": "225"
+    },
+    "shipping": null,
+    "total": {
+      "value": "1725",
+      "page": 1,
+      "source": "1725"
+    },
+    "amount_due": null,
+    "original_invoice": null,
+    "tax_mode": null
+  },
+  "lines": [
+    {
+      "description": "Archive boxes",
+      "sku": "BX1",
+      "quantity": "2",
+      "unit": null,
+      "unit_price": "750",
+      "discount": null,
+      "tax_rate": null,
+      "line_total": "1500"
+    }
+  ],
+  "multiple": false
+}
