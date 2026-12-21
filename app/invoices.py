@@ -149,7 +149,14 @@ def detail(c, u, i):
         "evidence": {x["field"]: x["evidence"] for x in children("field_evidence")},
         "checks": children("check_results"),
         "approvals": children("approvals"),
-        "history": children("audit_events", "*", "ORDER BY id DESC"),
+        "history": rows(
+            c,
+            """SELECT e.*,CASE e.actor WHEN 'system' THEN 'System' ELSE coalesce(m.label,e.actor) END AS label
+            FROM audit_events e LEFT JOIN memberships m ON m.organization_id=e.organization_id AND m.actor=e.actor
+            WHERE e.organization_id=:o AND e.invoice_id=:i ORDER BY e.id DESC""",
+            o=u.org,
+            i=i,
+        ),
         "ai_runs": children("ai_runs"),
     }
 

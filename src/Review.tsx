@@ -47,12 +47,14 @@ export default function Review({
   id,
   user,
   back,
+  changed,
   prev,
   next,
 }: {
   id: string;
   user: User;
   back: () => void;
+  changed: () => void;
   prev?: () => void;
   next?: () => void;
 }) {
@@ -84,7 +86,10 @@ export default function Review({
       set(data);
       confirm([]);
       note("");
-      if (body) info("Saved · " + statusName(data.status));
+      if (body) {
+        info("Saved · " + statusName(data.status));
+        changed();
+      }
     } catch (e) {
       fail(String(e));
     } finally {
@@ -530,7 +535,8 @@ export default function Review({
                   <summary>
                     {h.action} · {new Date(h.created).toLocaleString()}
                     <small>
-                      {h.actor} {h.reason}
+                      {h.label}
+                      {h.reason ? " · " + h.reason : ""}
                     </small>
                   </summary>
                   <pre>

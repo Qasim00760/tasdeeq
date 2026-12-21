@@ -63,9 +63,12 @@ test("mixed upload, review by keyboard, approval, export and history", async ({
   await expect(p.getByText(/Edited ·/)).toBeVisible();
   await btn(p, "Switch to Approver").click();
   await btn(p, "INV-202").click();
+  const queue = p.getByRole("button", { name: /^Approvals/ });
+  const waiting = Number((await queue.innerText()).match(/\d+/)![0]);
   await p.getByLabel("Decision comment").fill("Verified printed subtotal");
   await btn(p, "Approve").click();
   await expect(p.locator(".badge")).toHaveText("Approved");
+  await expect(queue).toContainText(String(waiting - 1));
   await nav(p, "Invoices");
   await p.getByLabel("Select INV-202").check();
   const file = p.waitForEvent("download");
@@ -77,7 +80,9 @@ test("mixed upload, review by keyboard, approval, export and history", async ({
   await btn(p, "INV-202").click();
   await btn(p, "History").click();
   await expect(p.getByText(/Exported ·/)).toBeVisible();
-  await expect(p.getByText(/Verified printed subtotal/)).toBeVisible();
+  await expect(
+    p.getByText(/Demo approver · Verified printed subtotal/i),
+  ).toBeVisible();
 });
 for (const width of [1440, 768, 375]) {
   test(

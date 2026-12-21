@@ -28,6 +28,7 @@ def test_read(team):
     assert x["fields"]["total"] == "1380", x
     assert x["evidence"]["supplier"]["box"]
     assert x["ai_runs"][0]["provider"] == "fake"
+    assert [h["label"] for h in x["history"]] == ["System"] * 3 + ["clerk"]
     assert other["admin"].get(url).status_code == 404
     assert other["clerk"].get(url + "/ticket").status_code == 404
     link = "/api/v1" + t["clerk"].get(url + "/ticket").json()["path"]

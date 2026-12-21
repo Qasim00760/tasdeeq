@@ -27,6 +27,7 @@ export type Invoice = {
     action: string;
     created: string;
     actor: string;
+    label: string;
     old_value: unknown;
     new_value: unknown;
     reason: string;

@@ -480,6 +480,11 @@ export default function Desk({
               id={id}
               user={u}
               back={() => open("")}
+              changed={() =>
+                api("/overview")
+                  .then(report)
+                  .catch(() => {})
+              }
               prev={list && idx > 0 ? () => open(list[idx - 1].id) : undefined}
               next={
                 list && idx < list.length - 1
