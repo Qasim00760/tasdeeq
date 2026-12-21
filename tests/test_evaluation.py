@@ -1,8 +1,16 @@
 import json
 from pathlib import Path
 
+import httpx
+import pymupdf as pdf
+import pytest
+
+from app.extract import Fake, Gemini, locate
+from scripts import evaluate
 from scripts.evaluate import scores
-from scripts.generate import truth
+from scripts.generate import CASES, document, truth
+
+from .test_read import sample
 
 
 def test_metrics():
@@ -43,3 +51,64 @@ def test_report_matches_ui():
                 + " |"
                 in md
             )
+
+
+def test_arabic_samples_print_in_reading_order():
+    t = truth(0, 7)
+    assert t["language"] == "ar" and t["fields"]["issue_date"] == "2025-01-05"
+    with pdf.open(stream=document(t)[0], filetype="pdf") as doc:
+        assert locate(doc[0], "٢٠٢٥-٠١-٠٥")[0]
+        assert locate(doc[0], "S-٠٠-٠٠٧")[0]
+        assert not locate(doc[0], "٠٥-٠١-٢٠٢٥")[0]
+
+
+def answers(monkeypatch, *steps):
+    queue = list(steps)
+
+    def read(self, data, mime):
+        step = queue.pop(0)
+        if isinstance(step, int):
+            call = httpx.Request("POST", "https://example.invalid")
+            raise httpx.HTTPStatusError(
+                "error", request=call, response=httpx.Response(step, request=call)
+            )
+        if step == "bad":
+            raise ValueError("invalid")
+        return Fake().read(sample(), "application/pdf")
+
+    monkeypatch.setattr(Gemini, "read", read)
+    monkeypatch.setattr(evaluate.time, "sleep", lambda s: None)
+    return evaluate.request(b"", "application/pdf"), queue
+
+
+def test_live_request_retries_then_succeeds(monkeypatch):
+    entry, _ = answers(monkeypatch, 503, "bad", "ok")
+    assert entry["reading"]["fields"]["invoice_number"]["value"] == "INV-201"
+
+
+@pytest.mark.parametrize("steps", [[429] * 4, ["bad", 503, 503, 503], [403, "ok"]])
+def test_unavailable_service_is_not_scored(monkeypatch, steps):
+    assert answers(monkeypatch, *steps)[0] is None
+
+
+def test_unusable_answer_counts_as_wrong(monkeypatch):
+    entry, _ = answers(monkeypatch, *["bad"] * 4)
+    assert entry["failed"] == "ValueError"
+    t = truth(0, 0)
+    row = {
+        **t,
+        **entry,
+        "prediction": {},
+        "predicted_lines": [],
+        "detected": [],
+        "ready": False,
+    }
+    result = scores([row], [])
+    assert result["Ten key fields combined"] == "0.0% (0/10)"
+    assert result["Unusable answers"] == "100.0% (1/1)"
+    assert result["Wrong reaching ready"] == "0.0% (0/1)"
+
+
+def test_samples_are_identical_on_every_run():
+    for case in (0, 7, 8, CASES.index("qr")):
+        assert document(truth(0, case))[0] == document(truth(0, case))[0]

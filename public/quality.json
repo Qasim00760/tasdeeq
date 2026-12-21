@@ -1,8 +1,9 @@
 {
   "state": "not yet run",
-  "description": "288 synthetic invoices across 12 layouts. Development uses layouts 00–08. Test uses 09–11 (72 files). English, Arabic and bilingual samples cover Saudi Arabia, the UAE and Pakistan. Files include multi-page PDFs, simulated camera degradation and credit notes.\n\nGemini (gemini-3.8-flash) is not yet run. 0 of 72 test responses are cached. The baseline reads English labels followed by a newline in the PDF text layer. It has no OCR or line parser. Results on synthetic documents may not generalize to real invoices.\n\nField scores exclude pairs where both values are absent. Lines require an exact normalized row match. Wrong means a transcription error or a planted issue, including warnings. Wrong reaching ready uses all wrong cases as denominator. Detection and false alarm rates use positive and negative cases separately. Latency measures successful provider calls. Estimated cost uses published token prices, not a bill. Partial runs exclude missing responses.",
+  "description": "288 synthetic invoices across 12 layouts. Development uses layouts 00–08. Test uses 09–11 (72 files). English, Arabic and bilingual samples cover Saudi Arabia, the UAE and Pakistan. Files include multi-page PDFs, simulated camera degradation and credit notes.\n\nGemini (gemini-3.5-flash-lite) is not yet run. 0 of 72 test responses are cached. The baseline reads English labels followed by a newline in the PDF text layer. It has no OCR or line parser. Results on synthetic documents may not generalize to real invoices.\n\nThe ten key fields are invoice number, issue and due dates, supplier, tax number, IBAN, currency, subtotal, tax amount and total. They were chosen before any Gemini result was seen. Field scores exclude pairs where both values are absent. Lines require an exact normalized row match. Wrong means a transcription error or a planted issue, including warnings. Wrong reaching ready uses all wrong cases as denominator. Detection and false alarm rates use positive and negative cases separately. Latency measures successful provider calls. Estimated cost uses published token prices, not a bill. Partial runs exclude missing responses. An unusable answer after four attempts counts as wrong on every field.",
   "baseline": {
     "All": {
+      "Ten key fields combined": "26.4% (186/705)",
       "Field · type": "52.8% (38/72)",
       "Field · invoice_number": "27.5% (19/69)",
       "Field · issue_date": "26.1% (18/69)",
@@ -29,6 +30,7 @@
       "Field · tax_mode": "N/A (0)"
     },
     "en": {
+      "Ten key fields combined": "79.1% (186/235)",
       "Field · type": "79.2% (19/24)",
       "Field · invoice_number": "82.6% (19/23)",
       "Field · issue_date": "78.3% (18/23)",
@@ -55,6 +57,7 @@
       "Field · tax_mode": "N/A (0)"
     },
     "ar": {
+      "Ten key fields combined": "0.0% (0/235)",
       "Field · type": "0.0% (0/24)",
       "Field · invoice_number": "0.0% (0/23)",
       "Field · issue_date": "0.0% (0/23)",
@@ -81,6 +84,7 @@
       "Field · tax_mode": "N/A (0)"
     },
     "bilingual": {
+      "Ten key fields combined": "0.0% (0/235)",
       "Field · type": "79.2% (19/24)",
       "Field · invoice_number": "0.0% (0/23)",
       "Field · issue_date": "0.0% (0/23)",
@@ -107,6 +111,7 @@
       "Field · tax_mode": "N/A (0)"
     },
     "clean": {
+      "Ten key fields combined": "33.3% (186/558)",
       "Field · type": "66.7% (38/57)",
       "Field · invoice_number": "33.3% (19/57)",
       "Field · issue_date": "33.3% (18/54)",
@@ -133,6 +138,7 @@
       "Field · tax_mode": "N/A (0)"
     },
     "degraded": {
+      "Ten key fields combined": "0.0% (0/147)",
       "Field · type": "0.0% (0/15)",
       "Field · invoice_number": "0.0% (0/12)",
       "Field · issue_date": "0.0% (0/15)",

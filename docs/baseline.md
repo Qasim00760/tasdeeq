@@ -15,7 +15,7 @@ Each cell shows correct invoice numbers divided by scored invoice numbers. The g
 
 **Simulated scans scored 0/12.** The generator rasterizes these cases as JPEGs. There is no PDF text layer and the baseline has no OCR. These are simulated images, so this does not measure real phone-photo performance.
 
-Across formats, English scored 19/23, Arabic 0/23 and bilingual 0/23. The one extra correct case in layout 09 comes from its extra digital English case. No scoring or denominator error was found for this field. The baseline is defined as an English label and newline parser. The dataset, parser, prompts and split remained unchanged. Develop any stronger parser on layouts 00–08 only.
+Across formats, English scored 19/23, Arabic 0/23 and bilingual 0/23. The one extra correct case in layout 09 comes from its extra digital English case. No scoring or denominator error was found for this field. The baseline is defined as an English label and newline parser. At the time of that run the dataset, parser, prompts and split were unchanged. The generator was corrected later, before any Gemini evaluation: Arabic-Indic dates and invoice numbers now print in reading order, and English or Arabic samples carry a notice only in their own language. The baseline counts above did not change. Develop any stronger parser on layouts 00–08 only.
 
 ## Reproduce
 

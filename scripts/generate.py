@@ -3,6 +3,7 @@
 import base64
 import io
 import json
+import re
 from decimal import Decimal as D
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from PIL import Image, ImageFilter
 from app.db import digest
 from app.extract import HEAD, LINE, render
 
-ROOT = Path(".local/dataset-v2")
+ROOT = Path(".local/dataset-v3")
 CASES = [
     "clean",
     "missing_supplier",
@@ -126,14 +127,51 @@ def truth(layout, n):
     )
 
 
+def stabilize(d):
+    """Give embedded items fixed names so files are identical on every run. The
+    PDF library adds a random part and a counter that never resets. Saved
+    responses are matched by file digest."""
+    pattern = re.compile(rb"fz(?:Frm|Img)-.{11}-(\d+)")
+    found = {}
+    for xref in range(1, d.xref_length()):
+        data = d.xref_object(xref, compressed=True).encode()
+        for m in pattern.finditer(data):
+            found[int(m[1])] = m[0]
+    names = {found[n]: b"item-%d" % i for i, n in enumerate(sorted(found))}
+    for xref in range(1, d.xref_length()):
+        if d.xref_is_stream(xref):
+            data = d.xref_stream(xref)
+            if pattern.search(data):
+                d.update_stream(xref, pattern.sub(lambda m: names[m[0]], data))
+        data = d.xref_object(xref, compressed=True).encode()
+        if pattern.search(data):
+            fixed = pattern.sub(lambda m: names[m[0]], data)
+            d.update_object(xref, fixed.decode())
+
+
 def document(t):
     d = pdf.open()
     f = t["fields"]
     layout = t["layout"]
     lang = t["language"]
 
+    def width(text, size):
+        with pdf.open() as scratch:
+            p = scratch.new_page()
+            put(p, 0, 0, 500, text, size)
+            return max(word[2] for word in p.get_text("words"))
+
     def put(p, x, y, w, text, size=12, rtl=False):
         if rtl or any("٠" <= ch <= "٩" for ch in text):
+            if not rtl and "-" in text:
+                # Text layout reorders numbers around hyphens, so place each part.
+                for part in filter(None, re.split("(-)", text)):
+                    put(p, x, y, w, part, size)
+                    if part == "-":
+                        x += pdf.get_text_length(part, fontsize=size)
+                    else:
+                        x += width(part, size)
+                return
             direction = "rtl" if rtl else "ltr"
             fit, _ = p.insert_htmlbox(
                 pdf.Rect(x, y, x + w, y + 26),
@@ -148,8 +186,11 @@ def document(t):
         p = d.new_page(width=620, height=850)
         color = [(0.12, 0.32, 0.4), (0.24, 0.16, 0.32), (0.06, 0.39, 0.31)][layout % 3]
         p.draw_rect((24, 20, 596, 26 + layout % 4 * 3), fill=color, width=0)
-        put(p, 32, 46, 300, "SAMPLE / FICTIONAL / DO NOT PAY", 11)
-        put(p, 380, 44, 195, "نموذج خيالي", 14, True)
+        # Mark each sample only in its own language so the label stays true.
+        if lang != "ar":
+            put(p, 32, 46, 300, "SAMPLE / FICTIONAL / DO NOT PAY", 11)
+        if lang != "en":
+            put(p, 380, 44, 195, "نموذج خيالي / لا تدفع", 14, True)
         put(
             p,
             32 if layout % 2 == 0 else 398,
@@ -248,6 +289,7 @@ def document(t):
         buf = io.BytesIO()
         qrcode.make(raw).save(buf, format="PNG")
         p.insert_image((464, 717, 594, 847), stream=buf.getvalue())
+    stabilize(d)
     data = d.tobytes(garbage=4, deflate=True, no_new_id=True)
     d.close()
     if t["quality"] == "clean":

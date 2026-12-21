@@ -10,6 +10,7 @@ from collections import Counter
 from decimal import Decimal
 from pathlib import Path
 
+import httpx
 import pymupdf as pdf
 
 from app.db import cfg, digest, js
@@ -27,6 +28,50 @@ from app.extract import (
 from app.rules import check, key
 
 from .generate import ROOT, generate
+
+# Committed so anyone can reproduce the report without a key.
+CACHE = Path("evaluation/responses")
+KEY_FIELDS = [
+    "invoice_number",
+    "issue_date",
+    "due_date",
+    "supplier",
+    "tax_number",
+    "iban",
+    "currency",
+    "subtotal",
+    "tax_amount",
+    "total",
+]
+
+
+def request(raw, mime):
+    """Return an entry to cache, or None if the service is unavailable. An answer
+    that stays unusable is kept as a failure so it cannot raise the scores."""
+    problem, ms = "", 0
+    for wait in (10, 30, 60, 0):
+        start = time.monotonic()
+        try:
+            result, usage = Gemini().read(raw, mime)
+            ms = int(1000 * (time.monotonic() - start))
+            return {
+                "reading": result.model_dump(),
+                "ms": ms,
+                "usage": usage,
+                "cost": estimate(cfg.gemini_model, usage),
+            }
+        except httpx.HTTPError as e:
+            code = e.response.status_code if isinstance(e, httpx.HTTPStatusError) else 0
+            print("Service error:", code or type(e).__name__, flush=True)
+            if code and code != 429 and code < 500:
+                return None
+            problem = ""
+        except (ValueError, LookupError, TypeError) as e:
+            problem = type(e).__name__
+            ms = int(1000 * (time.monotonic() - start))
+            print("Unusable answer:", problem, flush=True)
+        time.sleep(wait)
+    return {"failed": problem, "ms": ms, "usage": {}, "cost": None} if problem else None
 
 
 def baseline(data):
@@ -57,6 +102,13 @@ def scores(entries, codes):
 
     total = len(entries)
     metrics = {}
+    pairs = [
+        (canonical(k, r["fields"][k]), canonical(k, r["prediction"].get(k)))
+        for r in entries
+        for k in KEY_FIELDS
+        if r["fields"][k] is not None or r["prediction"].get(k) is not None
+    ]
+    metrics["Ten key fields combined"] = rate(sum(a == b for a, b in pairs), len(pairs))
     for k in HEAD:
         present = [
             r
@@ -94,6 +146,7 @@ def scores(entries, codes):
         escaped += int(bad and r["ready"])
     metrics.update(
         {
+            "Unusable answers": rate(sum("failed" in r for r in entries), total),
             "Line precision": rate(tp, found),
             "Line recall": rate(tp, expected),
             "Line F1": rate(2 * tp, expected + found),
@@ -135,8 +188,7 @@ def evaluate(live=False, refresh=False):
     codes = sorted({v for t in data for v in t["expected"]})
     base = []
     responses = []
-    cache = Path(".local/responses")
-    cache.mkdir(parents=True, exist_ok=True)
+    CACHE.mkdir(parents=True, exist_ok=True)
     stopped = False
     for t in held:
         raw = (ROOT / t["file"]).read_bytes()
@@ -144,34 +196,34 @@ def evaluate(live=False, refresh=False):
             raise ValueError("Dataset changed. Regenerate it.")
         base.append({**t, "prediction": baseline(raw)})
         mime = "application/pdf" if t["file"].endswith("pdf") else "image/jpeg"
-        dest = cache / (
+        dest = CACHE / (
             digest((cfg.gemini_model + VERSION + PROMPT + t["digest"]).encode())
             + ".json"
         )
         if live and cfg.gemini_api_key and not stopped and not dest.exists():
-            for attempt in range(3):
-                try:
-                    start = time.monotonic()
-                    result, usage = Gemini().read(raw, mime)
-                    entry = {
-                        "reading": result.model_dump(),
-                        "ms": int(1000 * (time.monotonic() - start)),
-                        "usage": usage,
-                        "cost": estimate(cfg.gemini_model, usage),
-                    }
-                    temp = dest.with_suffix(".tmp")
-                    temp.write_text(js(entry), encoding="utf8")
-                    temp.replace(dest)
-                    break
-                except Exception as e:
-                    print("Reader interrupted:", type(e).__name__)
-                    if attempt == 2:
-                        stopped = True
-                    else:
-                        time.sleep(2**attempt)
+            result = request(raw, mime)
+            if result:
+                temp = dest.with_suffix(".tmp")
+                temp.write_text(js(result) + "\n", encoding="utf8")
+                temp.replace(dest)
+                print(t["file"], "saved", flush=True)
+                time.sleep(5)
+            stopped = not result
         if not dest.exists():
             continue
         entry = json.loads(dest.read_text(encoding="utf8"))
+        if "failed" in entry:
+            responses.append(
+                {
+                    **t,
+                    **entry,
+                    "prediction": {},
+                    "predicted_lines": [],
+                    "detected": [],
+                    "ready": False,
+                }
+            )
+            continue
         f, lines, ev, meta = observe(
             Reading.model_validate(entry["reading"]), raw, mime
         )
@@ -218,7 +270,7 @@ def evaluate(live=False, refresh=False):
 
 Gemini ({cfg.gemini_model}) is {state}. {len(responses)} of {len(held)} test responses are cached. The baseline reads English labels followed by a newline in the PDF text layer. It has no OCR or line parser. Results on synthetic documents may not generalize to real invoices.
 
-Field scores exclude pairs where both values are absent. Lines require an exact normalized row match. Wrong means a transcription error or a planted issue, including warnings. Wrong reaching ready uses all wrong cases as denominator. Detection and false alarm rates use positive and negative cases separately. Latency measures successful provider calls. Estimated cost uses published token prices, not a bill. Partial runs exclude missing responses."""
+The ten key fields are invoice number, issue and due dates, supplier, tax number, IBAN, currency, subtotal, tax amount and total. They were chosen before any Gemini result was seen. Field scores exclude pairs where both values are absent. Lines require an exact normalized row match. Wrong means a transcription error or a planted issue, including warnings. Wrong reaching ready uses all wrong cases as denominator. Detection and false alarm rates use positive and negative cases separately. Latency measures successful provider calls. Estimated cost uses published token prices, not a bill. Partial runs exclude missing responses. An unusable answer after four attempts counts as wrong on every field."""
     report = {
         "state": state,
         "description": intro,

@@ -22,7 +22,7 @@ class Config(BaseSettings):
     provider: Literal["fake", "gemini"] = "fake"
     private_provider: Literal["fake", "gemini"] | None = None
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-3.8-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     fallback_url: str = ""
     fallback_api_key: str = ""
     fallback_model: str = ""

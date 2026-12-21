@@ -18,7 +18,7 @@ Saudi QR logic compares the first five Base64 TLV tags. It uses the date if no t
 
 The default model identifier, inline PDF handling and structured responses were checked against Google's [model list](https://ai.google.dev/gemini-api/docs/models), [document guide](https://ai.google.dev/gemini-api/docs/document-processing), [structured output guide](https://ai.google.dev/gemini-api/docs/structured-output) and [generateContent API](https://ai.google.dev/api/generate-content). No sampling knobs are sent. Live calls require separate verification. The strict schema deliberately has no approval, export or status fields. The optional fallback accepts rendered page images and the same response contract. It is activated only when deliberately configured and the initial provider reaches its last attempt.
 
-The [published standard pricing](https://aistudio.google.com/docs/pricing#gemini-3.8-flash) is used for Gemini 3.8 Flash list-price estimates where token counts exist. Input/output USD per million are 0.75/3.75 through December 2026 and 1.50/7.50 from January 2027 per the published schedule. Check the schedule again before relying on this estimate. Unpriced models show unavailable. Recorded fixtures incur no provider call.
+The [published standard pricing](https://aistudio.google.com/docs/pricing#gemini-3.8-flash) is used for Gemini 3.8 Flash list-price estimates where token counts exist. Input/output USD per million are 0.75/3.75 through December 2026 and 1.50/7.50 from January 2027 per the published schedule. Check the schedule again before relying on this estimate. Unpriced models, including the default `gemini-3.5-flash-lite`, show unavailable. Recorded fixtures incur no provider call.
 
 ## Workflow and tooling
 
