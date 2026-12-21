@@ -4,7 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal as D
 from difflib import SequenceMatcher
 
-from .extract import norm
+from .extract import digits, norm
 
 DEFAULTS = {
     "rules": [
@@ -66,14 +66,28 @@ def check(
     today=None,
 ):
     issues = []
+    ev = ev or {}
 
     def add(code, msg, level="block", **facts):
         issues.append(dict(code=code, message=msg, severity=level, facts=facts))
 
+    def unreadable(k):
+        name, source = k.replace("_", " ").capitalize(), digits(ev[k]["source"])
+        if k in ("issue_date", "due_date"):
+            return (
+                f"{name} {source} is ambiguous or unreadable. Enter it as YYYY-MM-DD."
+            )
+        return f"{name} {source} could not be read. Enter it."
+
+    missing = set()
     for k in ["supplier", "invoice_number", "issue_date", "currency", "total"]:
         if not f.get(k):
+            missing.add(k)
             add(
-                "missing_" + k, f"Enter {k.replace('_', ' ')}.", field=k, value=f.get(k)
+                "missing_" + k,
+                unreadable(k) if k in ev else f"Enter {k.replace('_', ' ')}.",
+                field=k,
+                value=f.get(k),
             )
     if f.get("currency") and not re.fullmatch("[A-Z]{3}", f["currency"]):
         add("currency", "Use a three-letter currency code.", value=f["currency"])
@@ -88,11 +102,15 @@ def check(
             "Multiple invoices detected. Upload them separately.",
             multiple=True,
         )
-    for k, x in (ev or {}).items():
-        if x["state"] == "Check this" and k not in meta.get("corrected", []):
+    for k, x in ev.items():
+        if k in missing or k in meta.get("corrected", []):
+            continue
+        if x["state"] == "Check this":
             add(
                 "source_" + k,
-                "Check "
+                unreadable(k)
+                if not f.get(k)
+                else "Check "
                 + k.replace("_", " ")
                 + ". The source or format could not be verified.",
                 source=x["source"],

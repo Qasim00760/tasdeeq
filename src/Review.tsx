@@ -351,7 +351,11 @@ export default function Review({
                             : x.evidence[k]?.state === "Verified" &&
                                 x.fields[k] === x.evidence[k]?.value
                               ? "Verified"
-                              : "Check this"}
+                              : x.evidence[k]?.state ===
+                                    "not independently checked" &&
+                                  x.fields[k] === x.evidence[k]?.value
+                                ? "Not verified"
+                                : "Check this"}
                         </small>
                         {x.evidence[k]?.state === "Check this" && editable && (
                           <span>
