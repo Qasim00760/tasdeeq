@@ -457,13 +457,17 @@ export default function Desk({
           </div>
         </header>
         <main>
-          {u.demo && (
+          {u.demo ? (
             <p className="notice">
-              Sample files only. Never upload real invoices. Google may use
-              free-tier submissions to improve its products. Prepared invoices
-              use recorded example data.
+              Use the supplied samples only. This demo uses recorded results.
+              The demo never sends files to Gemini.
             </p>
-          )}
+          ) : me.provider === "gemini" && u.role === "clerk" ? (
+            <p className="notice">
+              Uploads go to Google Gemini. Google may use free-tier submissions
+              to improve its products. Use fictional or redacted files only.
+            </p>
+          ) : null}
           {error && (
             <p role="alert" className="whitespace-pre-wrap">
               {error}
@@ -486,7 +490,7 @@ export default function Desk({
           ) : screen === "Quality" ? (
             <Quality />
           ) : screen === "Settings" ? (
-            <Settings />
+            <Settings gemini={me.provider === "gemini"} />
           ) : screen === "Suppliers" || screen === "Purchase orders" ? (
             <Catalog
               key={screen}

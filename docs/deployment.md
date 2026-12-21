@@ -64,11 +64,14 @@ Leave these unset for the free demo. To enable them later use **Render → tasde
 
 | Name | Where the value comes from |
 |---|---|
+| `PRIVATE_PROVIDER` | Set to `gemini` on the backend only. Leave `PROVIDER=fake` so a rollback to an older release keeps the public demo offline from Gemini. |
 | `GEMINI_API_KEY` | [Google AI Studio → API keys](https://aistudio.google.com/apikey), for an authorized project. Check quota and data handling first. |
-| `GEMINI_MODEL` | Exact supported model ID from the chosen project's model list. Check availability before switching `PROVIDER` to `gemini`. Public demo uploads can then consume quota. |
+| `GEMINI_MODEL` | Exact supported model ID from the chosen project's model list. Check availability before enabling private processing. |
 | `FALLBACK_URL` | Full HTTPS chat completions endpoint from your optional multimodal provider's documentation. |
 | `FALLBACK_API_KEY` | Server token from that same provider's API key dashboard. |
 | `FALLBACK_MODEL` | Multimodal model ID from that provider. Set all three fallback fields together or omit them all. |
 | `WEBHOOK_SECRET` | Generate a separate random shared secret with a password manager and configure the same value on the authorized receiving server. Set its endpoint in the app's admin settings. |
+
+After deploying, sign in again as an admin and open **Settings → Test Gemini**. This sends only the bundled fictional PDF to Google, uses one request from the workspace allowance and checks for INV-201. A signed-in clerk can process uploads. Use fictional data and check the provider's data terms first. Public demo uploads use recorded results even on retries. To turn off live processing set `PRIVATE_PROVIDER=fake` and redeploy.
 
 If the site opens but requests fail, check both origins, wake Render through its health URL and verify Supabase is active. If demo creation fails, check the private bucket name, service key and Render logs. Do not share logs containing credentials. Back up database and private files before future migrations. The initial migration is forward-only.

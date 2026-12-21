@@ -9,7 +9,42 @@ type Config = {
   webhook: string;
 };
 type Member = { label: string; role: string; actor: string };
-export default function Settings() {
+function GeminiTest() {
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState("");
+  async function check() {
+    setRunning(true);
+    setResult("Reading sample invoice…");
+    try {
+      const test = await api("/settings/test-gemini", {});
+      setResult(
+        test.matched
+          ? `Connected. ${test.model} read INV-201 correctly.`
+          : "Gemini responded but the invoice number did not match INV-201.",
+      );
+    } catch (err) {
+      setResult(String(err));
+    } finally {
+      setRunning(false);
+    }
+  }
+  return (
+    <section className="panel p-5 my-4">
+      <h2>Gemini connection</h2>
+      <p>
+        This test sends one fictional PDF to Google and uses one request.
+        In private workspaces, clerks upload invoices for processing.
+      </p>
+      <div className="row mt-3">
+        <button className="primary" disabled={running} onClick={check}>
+          Test Gemini
+        </button>
+        <span role="status">{result}</span>
+      </div>
+    </section>
+  );
+}
+export default function Settings({ gemini }: { gemini: boolean }) {
   const [conf, set] = useState<Config>(),
     [members, users] = useState<Member[]>([]),
     [msg, say] = useState("");
@@ -34,6 +69,7 @@ export default function Settings() {
   return (
     <>
       <h1>Settings</h1>
+      {gemini && <GeminiTest />}
       <p role="status">{msg}</p>
       <form
         className="panel p-5 my-4"

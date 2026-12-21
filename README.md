@@ -55,7 +55,8 @@ python -m app.serve
 | STORAGE_BUCKET, LOCAL_FILES | Private invoices bucket or local development storage |
 | FRONTEND_URL | Exact allowed origin, default http://localhost:5173 |
 | VITE_API_URL | Public API origin only. Omit for the Vite development proxy |
-| PROVIDER | `fake` for the six recorded PDFs or `gemini` for real reading |
+| PROVIDER | Default for permanent workspaces. Keep `fake` for recorded PDFs. Public demos always use recorded results. |
+| PRIVATE_PROVIDER | Set `gemini` on the server to enable live processing only in signed-in workspaces. Overrides PROVIDER. |
 | GEMINI_API_KEY, GEMINI_MODEL | Server secret and model name, default `gemini-3.8-flash` |
 | FALLBACK_URL, FALLBACK_API_KEY, FALLBACK_MODEL | Optional trusted HTTPS multimodal chat completions endpoint. Configure all three or leave blank |
 | DAILY_REQUESTS | Per-organization rolling 24-hour provider call allowance, default 40 including retries |

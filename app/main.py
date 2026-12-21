@@ -110,7 +110,7 @@ def logout(authorization: str = Header("")):
 
 @api.get("/me")
 def me(u: User = Depends(user)):
-    return {"user": u, "provider": cfg.provider}
+    return {"user": u, "provider": cfg.provider_for(demo=u.demo)}
 
 
 @api.get("/health")

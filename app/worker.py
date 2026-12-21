@@ -57,11 +57,23 @@ def process(j):
 
         return deliver(j)
     org, i = str(j["organization_id"]), j["invoice_id"]
-    u = User(org, "system", "Worker", "system")
+    # Resolve the workspace on every attempt, including retries of queued jobs.
+    with engine.begin() as c:
+        doc = row(
+            c,
+            """SELECT d.mime, (o.expires_at IS NOT NULL OR o.demo_key IS NOT NULL) AS demo
+            FROM documents d JOIN organizations o ON d.organization_id=o.id
+            WHERE d.organization_id=:o AND d.id=:i AND NOT o.deleting""",
+            o=org,
+            i=i,
+        )
+    if not doc:
+        return
+    u = User(org, "system", "Worker", "system", demo=doc["demo"])
     attempt = j["attempts"]
     p: Provider = (
         Fake()
-        if cfg.provider == "fake"
+        if cfg.provider_for(demo=u.demo) == "fake"
         else Fallback()
         if attempt >= 3 and cfg.fallback_url
         else Gemini()
@@ -71,13 +83,7 @@ def process(j):
     error = None
     retry = False
     try:
-        with engine.begin() as c:
-            mime = sql(
-                c,
-                "SELECT mime FROM documents WHERE organization_id=:o AND id=:i",
-                o=org,
-                i=i,
-            ).scalar_one()
+        mime = doc["mime"]
         data = storage("get", org, i)
         if p.name != "fake":
             limit("ai:" + org, cfg.daily_requests, 86400)

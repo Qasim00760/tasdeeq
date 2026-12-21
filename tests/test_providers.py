@@ -103,3 +103,75 @@ def test_boundaries():
             )
         )
     assert inspect(scan()) == ("image/png", 1)
+
+
+@pytest.mark.parametrize("attempt", [1, 3])
+def test_public_jobs_never_use_live_readers(monkeypatch, attempt):
+    from fastapi.testclient import TestClient
+
+    from app.demo import cleanup
+    from app.main import app
+
+    monkeypatch.setattr(cfg, "private_provider", "gemini")
+    monkeypatch.setattr(cfg, "fallback_url", "https://example.invalid")
+    monkeypatch.setattr(Gemini, "read", lambda *args: pytest.fail("live demo call"))
+    monkeypatch.setattr(Fallback, "read", lambda *args: pytest.fail("demo fallback"))
+    demo = TestClient(app)
+    auth = demo.post("/api/v1/demo", json={"role": "clerk"}).json()
+    demo.headers.update({"Authorization": "Bearer " + auth["token"]})
+    profile = demo.get("/api/v1/me").json()
+    org = profile["user"]["org"]
+    try:
+        assert profile["provider"] == "fake"
+        assert demo.post("/api/v1/settings/test-gemini").status_code == 403
+        for data, expected in [(sample(), "ready_for_approval"), (scan(), "failed")]:
+            j = demo.post("/api/v1/invoices", files={"file": data}).json()["id"]
+            with engine.begin() as c:
+                sql(
+                    c,
+                    "UPDATE jobs SET attempts=:a WHERE organization_id=:o",
+                    a=attempt - 1,
+                    o=org,
+                )
+            assert tick()
+            result = demo.get("/api/v1/invoices/" + j).json()
+            assert result["ai_runs"][0]["provider"] == "fake"
+            assert result["status"] == expected
+        from app.db import digest
+
+        with engine.begin() as c:
+            assert not sql(
+                c,
+                "SELECT 1 FROM rate_limits WHERE key=:k",
+                k=digest(("ai:" + org).encode()),
+            ).scalar()
+    finally:
+        with engine.begin() as c:
+            sql(c, "UPDATE organizations SET expires_at=now() WHERE id=:o", o=org)
+        cleanup()
+
+
+def test_private_reader_and_admin_check(team, monkeypatch):
+    from .test_read import upload
+
+    _, clients = team()
+    admin, clerk = clients["admin"], clients["clerk"]
+    path = "/api/v1/settings/test-gemini"
+    assert admin.post(path).status_code == 403
+    monkeypatch.setattr(cfg, "private_provider", "gemini")
+    monkeypatch.setattr(cfg, "gemini_api_key", secrets.token_urlsafe())
+    monkeypatch.setattr(cfg, "daily_requests", 2)
+    calls = []
+
+    def read(self, data, mime):
+        calls.append(data)
+        return Fake().read(data, mime)
+
+    monkeypatch.setattr(Gemini, "read", read)
+    assert clerk.get("/api/v1/me").json()["provider"] == "gemini"
+    assert clerk.post(path).status_code == 403
+    assert admin.post(path).json() == {"matched": True, "model": cfg.gemini_model}
+    invoice = clerk.get(upload(clients, "correct")).json()
+    assert invoice["ai_runs"][0]["provider"] == "gemini"
+    assert admin.post(path).status_code == 429
+    assert calls == [sample(), sample("correct")]

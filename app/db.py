@@ -20,6 +20,7 @@ class Config(BaseSettings):
     storage_bucket: str = "invoices"
     local_files: bool = False
     provider: Literal["fake", "gemini"] = "fake"
+    private_provider: Literal["fake", "gemini"] | None = None
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.8-flash"
     fallback_url: str = ""
@@ -28,6 +29,10 @@ class Config(BaseSettings):
     webhook_secret: str = ""
     file_signing_secret: str = ""
     daily_requests: int = 40
+
+    def provider_for(self, *, demo: bool) -> Literal["fake", "gemini"]:
+        # An older release ignores PRIVATE_PROVIDER, so PROVIDER can stay fake.
+        return "fake" if demo else self.private_provider or self.provider
 
 
 def database_connection(config: Config) -> URL:
@@ -116,7 +121,7 @@ def user(authorization: str = Header("")) -> User:
     with engine.begin() as c:
         r = row(
             c,
-            """SELECT m.*,o.expires_at IS NOT NULL AS demo FROM sessions s JOIN memberships m USING(organization_id,actor)
+            """SELECT m.*,(o.expires_at IS NOT NULL OR o.demo_key IS NOT NULL) AS demo FROM sessions s JOIN memberships m USING(organization_id,actor)
         JOIN organizations o ON o.id=m.organization_id WHERE token_hash=:h AND s.expires_at>now()
         AND NOT o.deleting AND (o.expires_at IS NULL OR o.expires_at>now())""",
             h=digest(authorization.removeprefix("Bearer ").encode()),

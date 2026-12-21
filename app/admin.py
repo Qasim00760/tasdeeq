@@ -1,17 +1,54 @@
 from datetime import date
+from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from .db import User, audit, cfg, engine, row, rows, sql, user
+from .db import User, audit, cfg, engine, limit, row, rows, sql, user
 from .exports import endpoint
+from .extract import Gemini
 from .invoices import lock
 from .workflow import settings
 
 router = APIRouter()
 DecimalText = Annotated[str, Field(pattern=r"^\d{1,15}(\.\d{1,8})?$")]
+
+
+@router.post("/settings/test-gemini")
+def test_gemini(u: User = Depends(user)):
+    """Send only the bundled fictional invoice, never a workspace document."""
+    u.require("admin")
+    if u.demo or cfg.provider_for(demo=u.demo) != "gemini":
+        raise HTTPException(403, "Gemini is disabled for this workspace.")
+    if not cfg.gemini_api_key:
+        raise HTTPException(503, "Gemini API key is missing on the server.")
+    data = Path("public/samples/clean.pdf").read_bytes()
+    limit("ai:" + u.org, cfg.daily_requests, 86400)
+    with engine.begin() as c:
+        audit(c, u, "Gemini sample test requested", new={"model": cfg.gemini_model})
+    try:
+        reading, _ = Gemini().read(data, "application/pdf")
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        if status == 429:
+            raise HTTPException(
+                429, "Gemini quota reached. Check Google AI Studio."
+            ) from None
+        raise HTTPException(
+            502, f"Gemini returned HTTP {status}. Check the API key and model."
+        ) from None
+    except (httpx.HTTPError, ValueError, LookupError, TypeError):
+        raise HTTPException(
+            502, "Gemini did not return a valid invoice. Try again later."
+        ) from None
+    number = reading.fields.invoice_number
+    return {
+        "model": cfg.gemini_model,
+        "matched": bool(number and number.value == "INV-201"),
+    }
 
 
 class Rule(BaseModel):

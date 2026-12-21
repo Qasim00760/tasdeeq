@@ -122,8 +122,8 @@ function App() {
               {busy && <p role="status">Opening workspace…</p>}
               {error && <p role="alert">{error}</p>}
               <small>
-                Use sample files only. Google may use free-tier submissions to
-                improve its products. Demo workspaces expire after one hour.
+                Use sample files only. The demo uses recorded results and expires
+                after one hour.
               </small>
             </div>
             <figure>
