@@ -20,7 +20,7 @@ A clerk needs to know why an invoice is held, whether the supplier changed its b
 
 Use 64-bit Python 3.12, Node.js 24 with npm, Git and PowerShell. Install them from their official Windows installers, enable Python's launcher and reopen PowerShell. Use a short path like `C:\work`. This procedure was exercised on Linux with local Postgres. Windows and hosted Supabase remain unverified.
 
-1. Sign in to GitHub as an authorized user. Run `git clone https://github.com/Qasim00760/tasdeeq.git` and `Set-Location .\tasdeeq`. Run commands from the directory containing `alembic.ini`.
+1. Sign in to GitHub as an authorized user. Run `git clone https://github.com/Qasim00760/tasdeeq.git` and `Set-Location .\tasdeeq`. Run commands from the directory containing `alembic.ini`. Expect the project README and that file in the cloned directory.
 2. In the Supabase dashboard create a **new Free project**. Save its database password in your password manager. In Storage → Buckets → New bucket create `invoices`, leave public access off and allow PDF, JPEG and PNG up to 10 MB. In **Connect → Session pooler** copy the Postgres URI on port 5432. Leave the password placeholder in place. The app configures the driver and TLS for the Supabase pooler. In Project Settings copy the project URL and under API Keys copy the server secret key. Keep them private.
 3. Run the following commands. If PowerShell prevents npm scripts use `npm.cmd` as shown. Activation is unnecessary.
 
@@ -33,8 +33,8 @@ Copy-Item .env.example .env
 notepad .env
 ```
 
-4. In `.env` set `DATABASE_URL` to the copied URI, `DATABASE_PASSWORD` to the raw database password in single quotes, `SUPABASE_URL` to the project URL without a trailing slash and `SUPABASE_SERVICE_ROLE_KEY` to the server secret. Keep `LOCAL_FILES=false` and `PROVIDER=fake`. Save UTF-8 and close the editor. The name of the secret variable also supports legacy service-role JWTs.
-5. In this terminal start the API and worker together. The supervisor applies migrations and listens on port 8000. For local-only binding use the three-process variant below.
+4. In `.env` set `DATABASE_URL` to the copied URI, `DATABASE_PASSWORD` to the raw database password in single quotes, `SUPABASE_URL` to the project URL without a trailing slash and `SUPABASE_SERVICE_ROLE_KEY` to the server secret. Keep `LOCAL_FILES=false` and `PROVIDER=fake`. Save UTF-8 and close the editor. Expect a local .venv folder, installed packages and a private .env. Run `git check-ignore .env` and expect `.env`. The name of the secret variable also supports legacy service-role JWTs.
+5. In this terminal start the API and worker together. The supervisor applies migrations and listens on port 8000. Expect `Worker ready` and `Application startup complete`. For local-only binding use the three-process variant below.
 
 ```powershell
 python -m app.serve
@@ -103,9 +103,9 @@ npm.cmd audit --audit-level=high
 python -m scripts.evaluate --refresh
 ```
 
-The last command generates 288 fictional documents and ground truth in `.local/dataset-v2`, scores three held-out layouts and updates both [the report](docs/evaluation.md) and `public/quality.json`. Rebuild static hosting after a new report. **Measured PDF text baseline** on 72 test documents recovered 19/69 invoice numbers and 18/69 totals. Arabic totals were 0/23. These results concern the baseline only. Data is synthetic. **Gemini has not yet run.** No measured line F1, unsafe routing rate, latency or price is available for it.
+The last command generates 288 fictional documents and ground truth in `.local/dataset-v2`, scores three held-out layouts and updates both [the report](docs/evaluation.md) and `public/quality.json`. Rebuild static hosting after a new report. **[Measured PDF text baseline by language, layout and format](docs/baseline.md)** on 72 test documents recovered 19/69 invoice numbers and 18/69 totals. Arabic totals were 0/23. These results concern the baseline only. Data is synthetic. **Gemini has not yet run.** No measured line F1, unsafe routing rate, latency or price is available for it.
 
-For live validation, confirm quota and data handling first. Put a key for an authorized project in the local environment. Print `public/samples/clean.pdf`, photograph it without people or private information and save the photo at `.local/phone.jpg`. Run `python -m scripts.live_smoke .local/phone.jpg` to send five sample documents, including the instruction test. Results are in `.local/live-smoke.json`. Run `python -m scripts.evaluate --live` to score the 72 held-out cases. Rerun the same command to resume from `.local/responses`. Evaluation and smoke commands use the key directly and do not consume the web app's database quota counter. Set `PROVIDER=gemini` and restart both server processes to enable live app uploads.
+For live validation, confirm quota and data handling first. Run `notepad .env` in the cloned folder. Copy your server key from Google AI Studio → API keys into `GEMINI_API_KEY` and set `GEMINI_MODEL` to a model enabled for your project. Save and close. Keep `PROVIDER=fake` for the recorded demo. The evaluation uses the key directly. Print `public/samples/clean.pdf`, photograph it without people or private information and save the photo at `.local/phone.jpg`. Run `python -m scripts.live_smoke .local/phone.jpg` to send five sample documents, including the instruction test. Results are in `.local/live-smoke.json`. Run `python -m scripts.evaluate --live` to score the 72 held-out cases. Expect a summary with the cached test count. Only 72 of 72 indicates a complete run. Open `docs/evaluation.md` to review the scores. Rerun the same command to resume from `.local/responses`. Evaluation and smoke commands use the key directly and do not consume the web app's database quota counter. Set `PROVIDER=gemini` and restart both server processes to enable live app uploads.
 
 ## Limitations
 

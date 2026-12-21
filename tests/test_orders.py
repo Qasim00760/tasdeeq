@@ -132,3 +132,39 @@ def test_override_and_other_org(team):
     result = t["admin"].post(path + "/override", json=body).json()
     assert result["status"] == "ready_for_approval"
     assert result["overrides"]["missing_supplier"] == body["reason"]
+
+
+def test_rejected_duplicate_and_tenant_boundary(team):
+    _, t = team()
+    _, other = team()
+    load(t)
+    one = upload(t)
+    assert vote(t, one, approve=False).json()["status"] == "rejected"
+    two = upload(t)
+    repeated = t["clerk"].get(two).json()
+    assert {"file", "duplicate"} <= {x["code"] for x in repeated["checks"]}
+    assert repeated["status"] == "needs_review"
+    assert vote(t, two).status_code == 409
+    foreign = other["approver"].post(
+        two + "/decision",
+        json={"version": repeated["version"], "comment": "Check", "approve": True},
+    )
+    assert foreign.status_code == 404
+    # Same bytes and PO number, with no supplier or PO imported in this workspace.
+    own = other["clerk"].get(upload(other)).json()
+    codes = {x["code"] for x in own["checks"]}
+    assert "po_missing" in codes and not codes.intersection({"file", "duplicate"})
+    assert other["clerk"].get("/api/v1/catalog/orders").json() == []
+
+
+def test_repeat_sku_lines_cannot_each_claim_all_remaining_units(team):
+    _, t = team()
+    load(t, qty=3)
+    url = upload(t)
+    c = t["clerk"]
+    inv = c.get(url).json()
+    body = dict(version=inv["version"], fields=inv["fields"], lines=inv["lines"] * 2)
+    result = c.put(url, json=body).json()
+    issue = next(x for x in result["checks"] if x["code"] == "overbilling")
+    assert issue["facts"]["current"] == "4"
+    assert vote(t, url).status_code == 409

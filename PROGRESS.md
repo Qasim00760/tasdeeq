@@ -50,7 +50,7 @@ Deployment and documentation are present. The release includes a Git bundle and 
 | Concurrent approvals | Passed | Barrier-synchronized calls for 4 units against a PO for 3 gave one approval, one held invoice and 2 units used. |
 | Secret scan | Passed locally | scripts/verify_secrets.py scans reachable Git blobs and built files. No findings. Scanning cannot prove absolute absence. |
 | Dependency audit | Passed locally | npm audit returned zero vulnerabilities and pip-audit reported no known vulnerabilities. |
-| Local verification and CI | Not run on GitHub | Local Ruff, mypy, ESLint, TypeScript, Vite, 49 pytest cases, 1 Vitest and 5 Playwright tests passed. Same checks defined in .github/workflows/verify.yml. |
+| Local verification and CI | First hosted run passed | See the private repository handoff for the verified revision, additional tests and link to the latest run. |
 | Main screens at required widths | Passed | Captured and inspected public, overview, invoices, review, approvals, suppliers, orders, quality and settings at 375, 768 and 1440 px. Mobile ledger and focus issues fixed. |
 | Automated accessibility and keyboard | Passed locally | axe WCAG 2.0/2.1 A/AA tags, no serious or critical finding on those states. Review via Tab and Ctrl+Enter. No full manual accessibility certification. |
 | Evaluation and Quality | Passed for baseline | Regenerated all 288 files and verified both report digests. tests/test_evaluation.py checks every rendered table entry against JSON. Gemini remains not yet run. |
@@ -73,3 +73,11 @@ The owner selected [Qasim00760/tasdeeq](https://github.com/Qasim00760/tasdeeq) o
 - Local Linux rerun on PostgreSQL 19 with recorded samples passed Ruff, mypy, 52 pytest, ESLint, 1 Vitest, TypeScript and Vite build, and 5 Playwright tests. Regenerating 288 examples produced no report changes. A local PostgreSQL test using a stand-in auth.users table produced one administrator after two bootstrap executions. Storage request formatting used a controlled response.
 - GitHub verification now records the checkout tree and file count and adds a container startup check limited to 512 MB. See the [Verify run on the exact revision](https://github.com/Qasim00760/tasdeeq/actions/workflows/verify.yml) for hosted evidence. Local tests do not establish a remote pass.
 - Next step for the owner after a green check is the Supabase, Render and Vercel guide. Live Auth, hosted Storage, CORS on the real domains, Render sleep and capacity, Windows, webhook delivery and Gemini remain unverified.
+
+### Verification and independent review
+
+[Verify #1](https://github.com/Qasim00760/tasdeeq/actions/runs/50777042849) passed for cb7c6be. GitHub checked out all 95 files at the exact local tree d1e08ec664733d533e45e9aef1142eab1ce970bc. The Docker build ran in CI, where the combined service returned a healthy response and logged Worker ready under a 512 MB container limit. This is a startup check, not a load test. The dependency audits and secret scan passed.
+
+Additional local checks after that snapshot found a gap in section 6. Rejecting an invoice and uploading the same bytes again produced neither duplicate block. The new failing regression passed after including rejected invoices in historical comparisons. It also checks that a different organization cannot vote on the invoice and does not inherit the original organization's duplicate flags or PO. Repeated SKU quantities were summed correctly. Section 8 review controls now explain the independent approver requirement and remove repeat voting controls. The API already enforced these restrictions. New Vitest checks cover roles, statuses, blank comments, pending actions and separate voters.
+
+Local rerun passed 54 pytest, 15 Vitest and 5 Playwright tests, both linters, mypy, TypeScript and the build. See [the latest hosted run](https://github.com/Qasim00760/tasdeeq/actions/workflows/verify.yml) for independent verification on the updated tree. The [baseline analysis](docs/baseline.md) documents 19/57 digital and 0/12 eligible simulated image results, with a reproducible breakdown. No held-out tuning or live extraction took place.

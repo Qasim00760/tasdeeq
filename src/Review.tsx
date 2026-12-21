@@ -442,7 +442,7 @@ export default function Review({
                             />
                           </label>
                           <button
-                            disabled={!reason.trim()}
+                            disabled={busy || !reason.trim()}
                             onClick={() =>
                               act("/override", {
                                 code: c.code,
@@ -539,49 +539,77 @@ export default function Review({
                 </details>
               ))}
           </div>
-          {user.role === "approver" && x.status === "ready_for_approval" && (
-            <div className="decision">
-              <label>
-                Decision comment
-                <input value={reason} onChange={(e) => note(e.target.value)} />
-              </label>
-              <div className="row">
-                <button
-                  className="primary"
-                  disabled={busy || !reason.trim()}
-                  onClick={() =>
-                    act("/decision", {
-                      version: x.version,
-                      comment: reason,
-                      approve: true,
-                    })
-                  }
-                >
-                  Approve
-                </button>
-                <button
-                  disabled={busy || !reason.trim()}
-                  onClick={() =>
-                    act("/decision", {
-                      version: x.version,
-                      comment: reason,
-                      approve: false,
-                    })
-                  }
-                >
-                  Reject
-                </button>
-                {x.approvals.length > 0 && (
-                  <small>Awaiting second approval</small>
-                )}
-              </div>
-            </div>
-          )}
+          <ReviewDecision
+            user={user}
+            invoice={x}
+            busy={busy}
+            reason={reason}
+            note={note}
+            decide={(approve) =>
+              act("/decision", { version: x.version, comment: reason, approve })
+            }
+          />
         </div>
       </div>
       <small>
         Alt + ← / → to navigate invoices · Ctrl + Enter to save corrections
       </small>
     </section>
+  );
+}
+
+type DecisionInvoice = Pick<Invoice, "status" | "uploader" | "approvals"> & {
+  history: Pick<Invoice["history"][number], "actor" | "action">[];
+};
+
+export function ReviewDecision({
+  user,
+  invoice,
+  busy,
+  reason,
+  note,
+  decide,
+}: {
+  user: Pick<User, "actor" | "role">;
+  invoice: DecisionInvoice;
+  busy: boolean;
+  reason: string;
+  note: (value: string) => void;
+  decide: (approve: boolean) => void;
+}) {
+  if (user.role !== "approver" || invoice.status !== "ready_for_approval")
+    return null;
+  if (invoice.approvals.some((a) => a.actor === user.actor))
+    return <p role="status">Awaiting second approval from another approver</p>;
+  const independent =
+    invoice.uploader !== user.actor &&
+    !invoice.history.some(
+      (h) =>
+        h.actor === user.actor && ["Edited", "Override"].includes(h.action),
+    );
+  const disabled = busy || !reason.trim();
+  return (
+    <div className="decision">
+      <label>
+        Decision comment
+        <input value={reason} onChange={(e) => note(e.target.value)} />
+      </label>
+      <div className="row">
+        <button
+          className="primary"
+          disabled={disabled || !independent}
+          onClick={() => decide(true)}
+        >
+          Approve
+        </button>
+        <button disabled={disabled} onClick={() => decide(false)}>
+          Reject
+        </button>
+        {!independent && <small>An independent approver is required.</small>}
+        {invoice.approvals.length > 0 && (
+          <small>Awaiting second approval</small>
+        )}
+      </div>
+    </div>
   );
 }

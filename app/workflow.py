@@ -32,7 +32,7 @@ def recheck(c, u, i, f, lines):
     existing = rows(
         c,
         """SELECT i.id,fields,d.digest FROM invoices i JOIN documents d USING(organization_id,id)
-        WHERE i.organization_id=:o AND i.id<>:i AND ((i.created,i.id)<(:at,:i) OR i.status IN ('approved','exported')) AND i.status!='rejected'""",
+        WHERE i.organization_id=:o AND i.id<>:i AND ((i.created,i.id)<(:at,:i) OR i.status IN ('approved','exported'))""",
         o=u.org,
         i=i,
         at=inv["created"],
