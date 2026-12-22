@@ -302,7 +302,7 @@ export default function Desk({
           <p>
             {q || status
               ? "Adjust your search or filter."
-              : u.role === "clerk"
+              : u.role !== "approver"
                 ? "Upload a PDF or image to begin."
                 : "Check again when a clerk submits an invoice."}
           </p>
@@ -462,7 +462,7 @@ export default function Desk({
               Use the supplied samples only. This demo uses recorded results.
               The demo never sends files to Gemini.
             </p>
-          ) : me.provider === "gemini" && u.role === "clerk" ? (
+          ) : me.provider === "gemini" && u.role !== "approver" ? (
             <p className="notice">
               Uploads go to Google Gemini. Google may use free-tier submissions
               to improve its products. Use fictional or redacted files only.
@@ -515,7 +515,7 @@ export default function Desk({
                         : "PDF, JPG or PNG · Up to 10 MB and 10 pages per file"}
                   </p>
                 </div>
-                {u.role === "clerk" && !queue && (
+                {u.role !== "approver" && !queue && (
                   <label className="upload primary">
                     <Upload />
                     Upload invoices

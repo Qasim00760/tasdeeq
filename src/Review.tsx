@@ -72,7 +72,7 @@ export default function Review({
     [message, info] = useState("");
   const path = "/invoices/" + id;
   const editable =
-    user.role === "clerk" &&
+    user.role !== "approver" &&
     x &&
     ["needs_review", "ready_for_approval", "approved", "rejected"].includes(
       x.status,
@@ -205,7 +205,7 @@ export default function Review({
       {x.failure && (
         <div role="alert">
           {x.failure}{" "}
-          {user.role === "clerk" && (
+          {user.role !== "approver" && (
             <button onClick={() => act("/retry", {})}>Retry</button>
           )}
         </div>

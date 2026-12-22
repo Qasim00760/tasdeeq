@@ -152,7 +152,7 @@ def normalize(obj, keys):
 
 @router.put("/invoices/{i}")
 def edit(i: UUID, body: Edit, u: User = Depends(user)):
-    u.require("clerk")
+    u.require("clerk", "admin")
     with engine.begin() as c:
         old = current(
             c,

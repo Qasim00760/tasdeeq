@@ -54,7 +54,7 @@ def enqueue(c, u, name, data, i, mime, pages):
 
 @router.post("/invoices", status_code=202)
 def upload(file: UploadFile, u: User = Depends(user)):
-    u.require("clerk")
+    u.require("clerk", "admin")
     limit("upload:" + u.org, 30)
     data = file.file.read(10 * 1024 * 1024 + 1)
     try:
@@ -169,7 +169,7 @@ def get_invoice(i: UUID, u: User = Depends(user)):
 
 @router.post("/invoices/{i}/retry")
 def retry(i: UUID, u: User = Depends(user)):
-    u.require("clerk")
+    u.require("clerk", "admin")
     limit("retry:" + u.org, 10)
     with engine.begin() as c:
         if invoice(c, u, i, True)["status"] != "failed":

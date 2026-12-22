@@ -40,6 +40,18 @@ def test_read(team):
     )
 
 
+def test_admin_can_prepare_but_not_approve(team):
+    _, t = team()
+    r = t["admin"].post("/api/v1/invoices", files={"file": ("x.pdf", sample())})
+    assert r.status_code == 202, r.text
+    assert tick()
+    url = "/api/v1/invoices/" + r.json()["id"]
+    x = t["admin"].get(url).json()
+    assert x["fields"]["total"] == "1380"
+    decision = {"comment": "ok", "approve": True, "version": x["version"]}
+    assert t["admin"].post(url + "/decision", json=decision).status_code == 403
+
+
 def test_invalid():
     for data in [b"bad", b"%PDF-bad", b"x" * (10 * 1024 * 1024 + 1)]:
         with pytest.raises(ValueError):
