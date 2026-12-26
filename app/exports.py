@@ -137,6 +137,16 @@ def export(body: Batch, u: User = Depends(user)):
     key = digest(js([fmt, ids]).encode())
     with engine.begin() as c:
         lock(c, u.org)
+        if cfg.financial_mode(demo=u.demo):
+            for i in ids:
+                inv = detail(c, u, i)
+                if inv["status"] not in ("approved", "exported") or not inv[
+                    "detail"
+                ].get("finance_approved"):
+                    raise HTTPException(
+                        409,
+                        "Invoice needs financial-mode verification and independent approval before export.",
+                    )
         previous = row(
             c,
             "SELECT data FROM exports WHERE organization_id=:o AND key=:k",

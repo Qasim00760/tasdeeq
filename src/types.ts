@@ -40,6 +40,8 @@ export type Invoice = {
     suggestions?: string[];
     comparison?: Record<string, string>[];
     corrected?: string[];
+    finance_review?: boolean;
+    finance_approved?: boolean;
   };
   overrides: Record<string, string>;
   approvals: { actor: string }[];

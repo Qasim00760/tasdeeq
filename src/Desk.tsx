@@ -27,13 +27,14 @@ import type { Invoice, User } from "./types";
 import Review, { Status, title, statusName, download } from "./Review";
 import Catalog from "./Catalog";
 import Settings from "./Settings";
-export type Profile = { user: User; provider: string };
+export type Profile = { user: User; provider: string; financial_mode?: boolean };
 const nav = {
   Overview: LayoutDashboard,
   Invoices: Files,
   Approvals: ClipboardCheck,
   Suppliers: Building2,
   "Purchase orders": ShoppingCart,
+  "Goods receipts": ClipboardCheck,
   Quality: ChartNoAxesColumn,
   Settings: Settings2,
 };
@@ -447,7 +448,9 @@ export default function Desk({
             <span className="mode">
               {me.provider === "fake"
                 ? "Recorded samples · Fake provider"
-                : "Gemini"}
+                : me.provider === "local"
+                  ? "Local OCR · Private"
+                  : "Gemini"}
             </span>
             {switchRole && (
               <button onClick={switchRole}>
@@ -462,12 +465,19 @@ export default function Desk({
               Use the supplied samples only. This demo uses recorded results.
               The demo never sends files to Gemini.
             </p>
-          ) : me.provider === "gemini" && u.role !== "approver" ? (
+          ) : me.financial_mode ? (
+            <p className="notice">
+              Financial pilot · {me.provider === "local" ? "Reading stays on the configured server; no external AI service receives files." : "Documents use the configured external provider under administrator-approved data terms."}
+              {" "}Review every field and line, match a verified supplier, PO and goods receipts, and use independent approval. No automatic payment.
+            </p>
+          ) : me.provider === "gemini" ? (
             <p className="notice">
               Uploads go to Google Gemini. Google may use free-tier submissions
-              to improve its products. Use fictional or redacted files only.
+              to improve its products. Only bundled fictional sample files are accepted.
             </p>
-          ) : null}
+          ) : (
+            <p className="notice">Recorded reading only. Use bundled synthetic files, never real financial documents.</p>
+          )}
           {error && (
             <p role="alert" className="whitespace-pre-wrap">
               {error}
@@ -479,6 +489,7 @@ export default function Desk({
               key={id}
               id={id}
               user={u}
+              financial={!!me.financial_mode}
               back={() => open("")}
               changed={() =>
                 api("/overview")
@@ -496,10 +507,10 @@ export default function Desk({
             <Quality />
           ) : screen === "Settings" ? (
             <Settings gemini={me.provider === "gemini"} />
-          ) : screen === "Suppliers" || screen === "Purchase orders" ? (
+          ) : screen === "Suppliers" || screen === "Purchase orders" || screen === "Goods receipts" ? (
             <Catalog
               key={screen}
-              kind={screen === "Suppliers" ? "suppliers" : "orders"}
+              kind={screen === "Suppliers" ? "suppliers" : screen === "Goods receipts" ? "receipts" : "orders"}
               admin={u.role === "admin"}
             />
           ) : (

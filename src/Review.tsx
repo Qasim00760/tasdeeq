@@ -46,6 +46,7 @@ const cols =
 export default function Review({
   id,
   user,
+  financial = false,
   back,
   changed,
   prev,
@@ -53,6 +54,7 @@ export default function Review({
 }: {
   id: string;
   user: User;
+  financial?: boolean;
   back: () => void;
   changed: () => void;
   prev?: () => void;
@@ -66,6 +68,7 @@ export default function Review({
     [url, src] = useState(""),
     [zoom, scale] = useState(100),
     [angle, rotate] = useState(0);
+  const [financeReview, reviewFinance] = useState(false);
   const [confirmed, confirm] = useState<string[]>([]),
     [busy, wait] = useState(false),
     [reason, note] = useState(""),
@@ -85,6 +88,7 @@ export default function Review({
       const data = await api(path + action, body, method);
       set(data);
       confirm([]);
+      reviewFinance(false);
       note("");
       if (body) {
         info("Saved · " + statusName(data.status));
@@ -126,7 +130,7 @@ export default function Review({
     x &&
     act(
       "",
-      { version: x.version, fields: x.fields, lines: x.lines, confirmed },
+      { version: x.version, fields: x.fields, lines: x.lines, confirmed, finance_review: financeReview },
       "PUT",
     );
   useEffect(() => {
@@ -150,13 +154,17 @@ export default function Review({
     );
   const ev = x.evidence[field],
     box = ev?.page === page ? ev.box : undefined;
-  const update = (k: string, v: string) =>
+  const update = (k: string, v: string) => {
+    reviewFinance(false);
     set({ ...x, fields: { ...x.fields, [k]: v || null } });
-  const editLine = (n: number, k: string, v: string) =>
+  };
+  const editLine = (n: number, k: string, v: string) => {
+    reviewFinance(false);
     set({
       ...x,
       lines: x.lines.map((l, j) => (n === j ? { ...l, [k]: v || null } : l)),
     });
+  };
   const actions = (
     <>
       <button
@@ -202,6 +210,15 @@ export default function Review({
         </div>
       )}
       {message && <p role="status">{message}</p>}
+      {financial && editable && (
+        <label className="notice">
+          <input type="checkbox" checked={financeReview} onChange={(e) => reviewFinance(e.target.checked)} />
+          {" "}I checked the full original invoice, every saved header and line, and matched them to the supporting records. Save this review for the independent approver.
+        </label>
+      )}
+      {financial && !editable && x.detail.finance_review && (
+        <p className="notice">Clerk confirmed full review. Independently verify the original and matching records before approval.</p>
+      )}
       {x.failure && (
         <div role="alert">
           {x.failure}{" "}
@@ -323,7 +340,7 @@ export default function Review({
               .filter(
                 (c) =>
                   c.severity === "block" &&
-                  !x.overrides[c.code] &&
+                  (financial || !x.overrides[c.code]) &&
                   tab === "Fields",
               )
               .map((c, i) => (
@@ -409,12 +426,13 @@ export default function Review({
                     </div>
                     {editable && (
                       <button
-                        onClick={() =>
+                        onClick={() => {
+                          reviewFinance(false);
                           set({
                             ...x,
                             lines: x.lines.filter((_, n) => n !== i),
-                          })
-                        }
+                          });
+                        }}
                       >
                         <Trash2 /> Remove line
                       </button>
@@ -423,9 +441,10 @@ export default function Review({
                 ))}
                 {editable && (
                   <button
-                    onClick={() =>
-                      set({ ...x, lines: [...x.lines, {} as Fields] })
-                    }
+                    onClick={() => {
+                      reviewFinance(false);
+                      set({ ...x, lines: [...x.lines, {} as Fields] });
+                    }}
                   >
                     <Plus /> Add line
                   </button>
@@ -438,14 +457,14 @@ export default function Review({
                 {x.checks.map((c, i) => (
                   <div className={"issue " + c.severity} key={i}>
                     <b>{title(c.severity)}</b> · {c.message}
-                    {x.overrides[c.code] && (
+                    {!financial && x.overrides[c.code] && (
                       <p>Overridden · {x.overrides[c.code]}</p>
                     )}
                     <details>
                       <summary>Compared values</summary>
                       <pre>{JSON.stringify(c.facts, null, 2)}</pre>
                     </details>
-                    {user.role === "admin" &&
+                    {!financial && user.role === "admin" &&
                       c.severity === "block" &&
                       !x.overrides[c.code] && (
                         <>
@@ -476,7 +495,7 @@ export default function Review({
             )}
             {tab === "PO" && (
               <>
-                <h2>Two-way matching</h2>
+                <h2>{financial ? "Three-way matching" : "Two-way matching"}</h2>
                 {x.detail.comparison?.length ? (
                   <div
                     className="tablewrap"
@@ -493,6 +512,7 @@ export default function Review({
                             "Already invoiced",
                             "This invoice",
                             "Difference",
+                            ...(financial ? ["Received", "Received balance"] : []),
                           ].map((h) => (
                             <th key={h}>{h}</th>
                           ))}
@@ -507,6 +527,7 @@ export default function Review({
                               "already",
                               "current",
                               "difference",
+                              ...(financial ? ["received", "received_difference"] : []),
                             ].map((k) => (
                               <td key={k}>{r[k]}</td>
                             ))}

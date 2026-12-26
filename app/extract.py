@@ -382,6 +382,10 @@ class Provider(Protocol):
     def read(self, data: bytes, mime: str) -> tuple[Reading, dict]: ...
 
 
+def known_sample(data):
+    return (Path("records") / (digest(data) + ".json")).is_file()
+
+
 class Fake:
     name = "fake"
     model = "recorded-v1"

@@ -16,7 +16,7 @@ from fastapi import (
 )
 
 from .db import User, audit, cfg, digest, engine, limit, row, rows, sql, user
-from .extract import inspect, render
+from .extract import inspect, known_sample, render
 from .files import storage
 
 router = APIRouter()
@@ -61,6 +61,19 @@ def upload(file: UploadFile, u: User = Depends(user)):
         mime, pages = inspect(data)
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
+    if cfg.provider_for(demo=u.demo) == "fake" and not known_sample(data):
+        raise HTTPException(403, "Recorded mode accepts bundled fictional samples only.")
+    if (
+        not u.demo
+        and cfg.provider_for(demo=False) == "gemini"
+        and not cfg.private_external_documents_approved
+        and not known_sample(data)
+    ):
+        raise HTTPException(
+            403,
+            "Private Gemini is restricted to bundled fictional samples. "
+            "Configure local reading or authorized confidential-data processing.",
+        )
     i = uuid4()
     with engine.begin() as c:
         lock(c, u.org)
