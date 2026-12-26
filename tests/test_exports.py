@@ -131,3 +131,25 @@ def test_signed_webhook_with_transient_failure(team, monkeypatch):
         "Webhook delivered",
         "Webhook failed",
     ]
+
+
+def test_excel_preserves_amount_beyond_excel_precision():
+    from app.exports import encode
+
+    data = encode(
+        [
+            {
+                "id": "fictional",
+                "fields": {
+                    "total": "1234567890123456.78",
+                    "subtotal": "123456789012.34",
+                },
+                "lines": [],
+                "checks": [],
+            }
+        ],
+        "xlsx",
+    )
+    sheet = openpyxl.load_workbook(io.BytesIO(data))["Invoices"]
+    assert sheet.cell(2, HEAD.index("total") + 2).value == "1234567890123456.78"
+    assert sheet.cell(2, HEAD.index("subtotal") + 2).value == 123456789012.34

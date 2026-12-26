@@ -114,7 +114,14 @@ def encode(docs, fmt):
                         if v is None:
                             continue
                         if k in NUM:
-                            sheet.write_number(n, j, Decimal(v), moneyfmt)
+                            value = Decimal(v)
+                            # XLSX numbers use binary floating point and Excel
+                            # preserves only 15 significant digits. Use a text
+                            # cell when necessary instead of silently rounding.
+                            if len(value.normalize().as_tuple().digits) > 15:
+                                sheet.write_string(n, j, format(value, "f"))
+                            else:
+                                sheet.write_number(n, j, value, moneyfmt)
                         elif k in ("issue_date", "due_date"):
                             sheet.write_datetime(n, j, date.fromisoformat(v), datefmt)
                         else:

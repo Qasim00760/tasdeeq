@@ -52,8 +52,13 @@ jobs:
           name: local-reader-heldout
           path: /tmp/tasdeeq-local-test.json
       - run: python -m scripts.verify_secrets
-      - run: npm audit --audit-level=high && pip-audit --local
+      - name: Dependency security audit
+        id: dependency_audit
+        run: npm audit --audit-level=high && pip-audit --local
       - name: Check combined API and worker image
+        # Still test the runtime if the audit failed. The audit step remains
+        # required and the overall job stays failed until it passes.
+        if: ${{ !cancelled() && (success() || steps.dependency_audit.outcome == 'failure') }}
         run: |
           docker build -t tasdeeq-check .
           docker run --detach --name tasdeeq-check --network host --memory 512m \
@@ -63,3 +68,4 @@ jobs:
           docker logs tasdeeq-check 2>&1 | grep -F 'Worker ready'
           docker exec tasdeeq-check tesseract --list-langs | grep -Fx ara
           docker exec tasdeeq-check tesseract --list-langs | grep -Fx eng
+          docker exec tasdeeq-check python -c "from app.db import cfg; assert cfg.provider_for(demo=True)=='fake' and cfg.provider_for(demo=False)=='local' and not cfg.private_external_documents_approved"

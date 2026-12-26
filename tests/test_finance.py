@@ -234,3 +234,19 @@ def test_local_reader_never_treats_buyer_tax_id_as_supplier_tax_id():
     assert r.fields.buyer_tax_number.value == "301111111111113"
     r = candidates(["Buyer tax number: 301111111111113"])
     assert r.fields.tax_number is None
+
+
+def test_financial_pilot_holds_excess_money_and_unit_precision():
+    from app.finance import financial_checks
+
+    issues = []
+    financial_checks({"total": "1380.005"}, [], None, [], {}, issues)
+    assert {x["code"] for x in issues} == {"finance_precision"}
+    issues = []
+    financial_checks({"total": "1234567890123456.78"}, [], None, [], {}, issues)
+    assert {x["code"] for x in issues} == {"finance_precision"}
+    issues = []
+    financial_checks(
+        {"total": "1380.00"}, [{"quantity": "1.0000001"}], None, [], {}, issues
+    )
+    assert {x["code"] for x in issues} == {"finance_precision"}

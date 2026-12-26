@@ -57,15 +57,17 @@ def upload(file: UploadFile, u: User = Depends(user)):
     u.require("clerk", "admin")
     limit("upload:" + u.org, 30)
     data = file.file.read(10 * 1024 * 1024 + 1)
-    try:
-        mime, pages = inspect(data)
-    except ValueError as e:
-        raise HTTPException(422, str(e)) from e
-    if cfg.provider_for(demo=u.demo) == "fake" and not known_sample(data):
-        raise HTTPException(403, "Recorded mode accepts bundled fictional samples only.")
+    if len(data) > 10 * 1024 * 1024:
+        raise HTTPException(422, "File exceeds 10 MB.")
+    mode = cfg.provider_for(demo=u.demo)
+    # Reject unknown recorded/demo bytes BEFORE invoking PDF/image parsers.
+    # Only authenticated approved private processing handles new documents.
+    if mode == "fake" and not known_sample(data):
+        raise HTTPException(
+            403, "Recorded mode accepts bundled fictional samples only."
+        )
     if (
-        not u.demo
-        and cfg.provider_for(demo=False) == "gemini"
+        mode == "gemini"
         and not cfg.private_external_documents_approved
         and not known_sample(data)
     ):
@@ -74,6 +76,10 @@ def upload(file: UploadFile, u: User = Depends(user)):
             "Private Gemini is restricted to bundled fictional samples. "
             "Configure local reading or authorized confidential-data processing.",
         )
+    try:
+        mime, pages = inspect(data)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
     i = uuid4()
     with engine.begin() as c:
         lock(c, u.org)

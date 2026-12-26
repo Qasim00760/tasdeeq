@@ -25,6 +25,36 @@ def financial_checks(f, lines, supplier, prior, meta, issues):
             {"code": code, "message": msg, "severity": "block", "facts": facts}
         )
 
+    # These currencies settle to two decimal places. Require exact cent amounts
+    # and bounded quantities/prices so a spreadsheet cannot silently lose cents.
+    # Additional precision requires a separately supported workflow.
+    def supported_precision(k, value):
+        if value is None:
+            return True
+        amount = money(value).normalize()
+        decimals = max(0, -amount.as_tuple().exponent)
+        if k in {"quantity", "unit_price"}:
+            return abs(amount) < Decimal("1000000000") and decimals <= 6
+        if k == "tax_rate":
+            return abs(amount) <= 100 and decimals <= 6
+        return abs(amount) < Decimal("1000000000000") and decimals <= 2
+
+    unsupported = [
+        k for k in sorted(NUM & f.keys()) if not supported_precision(k, f[k])
+    ] + [
+        f"line_{n}_{k}"
+        for n, line in enumerate(lines, 1)
+        for k in sorted(NUM & line.keys())
+        if not supported_precision(k, line[k])
+    ]
+    if unsupported:
+        hold(
+            "finance_precision",
+            "Amounts must use currency cent precision; quantities and unit prices are limited to six decimals and supported magnitudes.",
+            fields=unsupported,
+        )
+        return
+
     if not meta.get("finance_review"):
         hold(
             "finance_review",
