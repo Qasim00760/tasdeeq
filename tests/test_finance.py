@@ -18,6 +18,7 @@ def test_local_candidates_arabic_and_conflicting_labels():
         ]
     )
     assert r.fields.invoice_number is None
+    assert r.multiple
     assert r.fields.total.value == "1380.00"
     assert r.fields.currency.value == "SAR"
     assert r.fields.supplier.value == "Wadi Paper"
@@ -205,3 +206,31 @@ def test_real_local_ocr_of_clean_scan():
     assert r.fields.invoice_number.value == "QC-201"
     assert r.fields.subtotal.value == "1200.00"
     assert r.fields.total.value == "1380.00"
+
+
+def test_financial_pilot_does_not_ignore_material_warnings(team, monkeypatch):
+    _, t = team()
+    configure_finance(t, monkeypatch)
+    path = upload(t)
+    assert receipt(t, "GRN-01", 2).is_success
+    result = review(t, path, issue_date="2099-01-01")
+    assert result["status"] == "needs_review"
+    assert any(
+        x["code"] == "future" and x["severity"] == "block" for x in result["checks"]
+    )
+    assert vote(t, path).status_code == 409
+    result = review(
+        t, path, issue_date="2026-03-10", tax_rate="10", tax_amount="120", total="1320"
+    )
+    assert any(
+        x["code"] == "rate" and x["severity"] == "block" for x in result["checks"]
+    )
+    assert result["status"] == "needs_review"
+
+
+def test_local_reader_never_treats_buyer_tax_id_as_supplier_tax_id():
+    r = candidates(["Buyer tax number: 301111111111113\n300000000000003 الرقم الضريبي"])
+    assert r.fields.tax_number.value == "300000000000003"
+    assert r.fields.buyer_tax_number.value == "301111111111113"
+    r = candidates(["Buyer tax number: 301111111111113"])
+    assert r.fields.tax_number is None

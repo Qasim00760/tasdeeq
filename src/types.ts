@@ -49,6 +49,7 @@ export type Invoice = {
   uploader: string;
 };
 export type User = {
+  org: string;
   role: string;
   label: string;
   actor: string;

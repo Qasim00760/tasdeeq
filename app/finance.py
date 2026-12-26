@@ -150,6 +150,7 @@ def financial_checks(f, lines, supplier, prior, meta, issues):
             or rate > 100
             or money(line.get("discount")) < 0
             or (f.get("tax_mode") == "exempt" and rate != 0)
+            or (f.get("tax_mode") == "exclusive" and rate == 0)
         ):
             hold(
                 "finance_line_value",

@@ -242,3 +242,87 @@ test("private structured invoice, receipt hold, full review and independent expo
     execFileSync("python", ["-m", "tests.browser_finance", "cleanup", setup.org]);
   }
 });
+
+test("private Arabic raster scan, manual lines, receipt match and reconciled XLSX", async ({ page: p }) => {
+  const setup = JSON.parse(execFileSync("python", ["-m", "tests.browser_finance", "scan"], { encoding: "utf8" }));
+  try {
+    await p.goto("/");
+    await p.evaluate((token) => sessionStorage.setItem("token", token), setup.admin);
+    await p.reload();
+    await expect(p.getByText(/Financial pilot/)).toBeVisible();
+    await p.locator("input[type=file]").setInputFiles(setup.file);
+    await expect(p.locator("tbody tr")).toHaveCount(1);
+    await expect(p.locator("tbody tr").first()).toContainText("Needs review", { timeout: 60000 });
+    await p.locator("tbody tr button.link").click();
+    await expect(p.locator(".sheet img")).toBeVisible();
+    const fields = {
+      "Invoice number": "SCAN-901", "Issue date": "2026-03-10",
+      "Supplier": "Wadi Paper", "Tax number": "300000000000003",
+      "PO number": "PO-82", "Currency": "SAR", "Type": "invoice",
+      "Subtotal": "1200", "Tax rate": "15", "Tax amount": "180", "Total": "1380",
+      "Tax mode": "exclusive", "Due date": "", "Issue time": "",
+      "Original invoice": "", "Supplier ar": "", "Address": "", "IBAN": "",
+      "Buyer": "", "Buyer tax number": "", "Discount": "", "Shipping": "",
+      "Amount due": "", "Language": "bilingual",
+    };
+    // All values come from the fictional printed source, not OCR guesses.
+    for (const [label, value] of Object.entries(fields)) {
+      await p.getByLabel(label, { exact: true }).fill(value);
+    }
+    await btn(p, "Lines").click();
+    await expect(p.locator("legend")).toHaveCount(0);
+    await btn(p, "Add line").click();
+    const line = {
+      "Description": "صناديق أرشيف", "SKU": "BX1", "Quantity": "2",
+      "Unit price": "600", "Line total": "1200", "Tax rate": "15",
+    };
+    for (const [label, value] of Object.entries(line)) {
+      await p.getByLabel(label, { exact: true }).fill(value);
+    }
+    await p.getByLabel(/I checked the full original invoice/).check();
+    await btn(p, "Save & recheck").click();
+    await expect(p.locator(".badge")).toHaveText("Needs review");
+    await expect(p.getByText(/Saved · Needs review/)).toBeVisible();
+    await btn(p, "Fields").click();
+    await expect(p.getByText(/exceeds received, uninvoiced quantity/)).toBeVisible();
+    await nav(p, "Goods receipts");
+    await p.locator("input[type=file]").setInputFiles({
+      name: "scan-receipts.csv", mimeType: "text/csv",
+      buffer: Buffer.from("reference,po,sku,received_on,quantity\nGRN-SCAN-901,PO-82,BX1,2026-03-09,2"),
+    });
+    await expect(p.getByText("1 rows imported")).toBeVisible();
+    await nav(p, "Invoices");
+    await btn(p, "SCAN-901").click();
+    await p.getByLabel(/I checked the full original invoice/).check();
+    await btn(p, "Save & recheck").click();
+    await expect(p.locator(".badge")).toHaveText("Ready for approval");
+    await p.evaluate((token) => sessionStorage.setItem("token", token), setup.approver);
+    await p.reload();
+    await btn(p, "SCAN-901").click();
+    await p.getByLabel("Decision comment").fill("Fictional independent source review");
+    await btn(p, "Approve").click();
+    await expect(p.locator(".badge")).toHaveText("Approved");
+    await nav(p, "Invoices");
+    await p.getByLabel("Select SCAN-901").check();
+    const file = p.waitForEvent("download");
+    await btn(p, "Export selected").click();
+    const download = await file;
+    expect(download.suggestedFilename()).toBe("invoices.xlsx");
+    const path = await download.path();
+    expect(path).not.toBeNull();
+    execFileSync("python", ["-m", "tests.browser_finance", "verify-export", path!]);
+    await expect(p.locator("tbody tr")).toContainText("Exported");
+  } finally {
+    execFileSync("python", ["-m", "tests.browser_finance", "cleanup", setup.org]);
+  }
+});
+
+test("expired public demo opens a fresh approver workspace on first click", async ({ page: p }) => {
+  await p.goto("/");
+  await p.evaluate(() => sessionStorage.setItem("workspace", "expired-fixture-key"));
+  await btn(p, "Enter as Approver").click();
+  await expect(p.getByText("Your previous sample workspace expired. A fresh demo is open.")).toBeVisible();
+  await expect(p.getByRole("heading", { name: "Approvals", exact: true })).toBeVisible();
+  await expect(p.getByRole("button", { name: "Switch to Clerk", exact: true })).toBeVisible();
+  expect(await p.evaluate(() => sessionStorage.getItem("workspace"))).not.toBe("expired-fixture-key");
+});

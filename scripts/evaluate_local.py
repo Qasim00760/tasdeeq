@@ -17,6 +17,11 @@ from scripts.generate import ROOT, generate
 
 
 def evaluate(split):
+    languages = subprocess.check_output(["tesseract", "--list-langs"], text=True)
+    if not {"eng", "ara"} <= set(languages.splitlines()):
+        raise RuntimeError(
+            "Install and verify the English and Arabic OCR language packs."
+        )
     manifest = ROOT / "truth.json"
     docs = (
         json.loads(manifest.read_text(encoding="utf8"))

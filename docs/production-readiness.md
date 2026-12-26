@@ -54,3 +54,22 @@ The local reader also accepts PDF documents with exactly one bounded UBL standar
 Private financial-mode supplier bank changes require an administrator request with an internal evidence reference and an independent approver decision after out-of-band verification using established contact details. The requestor cannot approve even if their role changes. A pending change holds related invoices and exports; an approved change updates the supplier master with immutable audit events. Export rechecks current supplier tax/IBAN and pending bank requests. Financial-mode external webhooks are disabled; reviewed XLSX/CSV/JSON downloads remain available. No direct payment actions are included.
 
 The first public code release must pass full database integration and browser tests, dependency and secret scans, reproducible existing evaluation, and the combined API/worker container check. A subsequent private pilot requires validated supplier/receipt records, isolated sample accounts, access controls, backup/restore, actual permissioned representative documents, a confidentiality review and independent finance acceptance. Free-provider terms prohibit uploading confidential customer data without appropriate arrangements. Neither the local OCR nor the prior synthetic Gemini evaluation is a promise of exact financial data.
+
+### Local reader performance and demo recovery
+
+The local-labels-ocr-v4 implementation uses positioned PDF glyphs to corroborate OCR-labelled rows, explicit TSV confidence, conservative conflicting-ID handling and raster preprocessing. Uncertain values are left missing. It never makes a financial approval decision. Distinct invoice IDs in one document trigger a multiple-invoice hold.
+
+Exploratory synthetic rerun (72 fixed documents, Tesseract 5.5.0, English + Arabic language data; this set has already informed engineering decisions, so this is **not a fresh independent accuracy claim**):
+
+| Group | Exact / scored | Missing | Wrong nonempty |
+|---|---:|---:|---:|
+| All | 554 / 705 (78.6%) | 143 | 8 |
+| English | 199 / 235 | 35 | 1 |
+| Arabic | 151 / 235 | 81 | 3 |
+| Bilingual | 204 / 235 | 27 | 4 |
+| Clean | 511 / 558 | 47 | 0 |
+| Degraded | 43 / 147 | 96 | 8 |
+
+This is a separate measurement from the previously cached Gemini benchmark (95.6%); it measures only the same ten key headers, not line extraction. Degraded scan quality is especially poor: the local reader is a reviewer aid, not an autonomous invoice extractor. CI now records a separate local-reader report with field-level exact/missing/wrong counts; independent anonymized real invoices and new unseen layouts are still needed. A fictional Arabic raster E2E test exercises manual entry, receipt shortage, independent approval and exported amount reconciliation.
+
+The private pilot now holds unresolved material warnings (dates, tax rates and formats, similar invoices, invalid QR) rather than permitting a warning-only approval. Tax-exclusive pilot lines require a positive rate; explicitly exempt records require zero. Legitimate zero-rated, mixed tax, or duplicate-similarity exceptions need separately designed evidence and authorization. A public demo with an expired workspace key now receives a newly generated isolated key on entry instead of a first-click error; an active key still switches roles in the same workspace.

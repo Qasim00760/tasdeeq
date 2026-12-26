@@ -57,6 +57,11 @@ def recheck(c, u, i, f, lines):
     )
     financial = cfg.financial_mode(demo=u.demo)
     if financial:
+        # The controlled pilot has no exception-approval workflow. Unresolved
+        # tax, date, similarity and QR warnings therefore also hold readiness.
+        for issue in issues:
+            if issue["severity"] == "warn":
+                issue["severity"] = "block"
         financial_checks(f, lines, supplier, existing, inv["detail"], issues)
         if supplier and pending(c, u.org, supplier["name"]):
             issues.append(

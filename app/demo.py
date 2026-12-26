@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from .db import User, audit, digest, engine, limit, row, rows, session, sql
@@ -136,25 +136,34 @@ def claim_spare(c, h):
 @router.post("/demo")
 def demo(body: Entry, request: Request):
     limit("demo:" + str(request.client.host if request.client else "guest"), 30)
-    secret = body.workspace or secrets.token_urlsafe(32)
-    h = digest(secret.encode())
     with engine.begin() as c:
-        if body.workspace:
+        org = None
+        secret = body.workspace
+        if secret:
             org = sql(
                 c,
                 "SELECT id FROM organizations WHERE demo_key=:h AND expires_at>now() AND NOT deleting",
-                h=h,
+                h=digest(secret.encode()),
             ).scalar()
-            if not org:
-                raise HTTPException(401, "Sample workspace expired. Start a new demo.")
-        elif not (org := claim_spare(c, h)):
-            org = sql(
-                c,
-                "INSERT INTO organizations(name,expires_at,demo_key) VALUES('Sample workspace',now()+interval '1 hour',:h) RETURNING id",
-                h=h,
-            ).scalar_one()
-            seed(c, str(org))
-        return {**session(c, org, "sample-" + body.role), "workspace": secret}
+        renewed = bool(secret and not org)
+        if not org:
+            # A returning demo visitor may still hold the expired workspace key.
+            # Allocate a new isolated workspace with a fresh server-generated key.
+            # Never reuse an expired, forged, or client-chosen key to create one.
+            secret = secrets.token_urlsafe(32)
+            h = digest(secret.encode())
+            if not (org := claim_spare(c, h)):
+                org = sql(
+                    c,
+                    "INSERT INTO organizations(name,expires_at,demo_key) VALUES('Sample workspace',now()+interval '1 hour',:h) RETURNING id",
+                    h=h,
+                ).scalar_one()
+                seed(c, str(org))
+        return {
+            **session(c, org, "sample-" + body.role),
+            "workspace": secret,
+            "renewed": renewed,
+        }
 
 
 def cleanup():

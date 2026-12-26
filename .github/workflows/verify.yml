@@ -44,6 +44,13 @@ jobs:
       - run: npm run lint && npm test && npm run build
       - run: npm run e2e
       - run: python -m scripts.evaluate --refresh && git diff --exit-code docs/evaluation.md public/quality.json
+      - name: Measure private local reader on synthetic held-out documents
+        run: python -m scripts.evaluate_local --split test --output /tmp/tasdeeq-local-test.json
+      - name: Save local-reader quality report
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-reader-heldout
+          path: /tmp/tasdeeq-local-test.json
       - run: python -m scripts.verify_secrets
       - run: npm audit --audit-level=high && pip-audit --local
       - name: Check combined API and worker image
