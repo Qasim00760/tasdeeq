@@ -73,3 +73,22 @@ Exploratory synthetic rerun (72 fixed documents, Tesseract 5.5.0, English + Arab
 This is a separate measurement from the previously cached Gemini benchmark (95.6%); it measures only the same ten key headers, not line extraction. Degraded scan quality is especially poor: the local reader is a reviewer aid, not an autonomous invoice extractor. CI now records a separate local-reader report with field-level exact/missing/wrong counts; independent anonymized real invoices and new unseen layouts are still needed. A fictional Arabic raster E2E test exercises manual entry, receipt shortage, independent approval and exported amount reconciliation.
 
 The private pilot now holds unresolved material warnings (dates, tax rates and formats, similar invoices, invalid QR) rather than permitting a warning-only approval. Tax-exclusive pilot lines require a positive rate; explicitly exempt records require zero. Legitimate zero-rated, mixed tax, or duplicate-similarity exceptions need separately designed evidence and authorization. A public demo with an expired workspace key now receives a newly generated isolated key on entry instead of a first-click error; an active key still switches roles in the same workspace.
+
+### Matched format diagnostic (separate six-header experiment)
+
+The original 72-document local-reader comparison's "clean" group comprises native digital PDFs, whereas its "degraded" group comprises transformed JPEGs of **different** cases. It does not establish accuracy on clear images or isolate the effect of degradation.
+
+Run `python -m scripts.evaluate_matched --output /tmp/matched-format.json` to score nine new fictional six-header fixtures (three English, three Arabic, three bilingual) in four matched formats. Each pair retains the same printed values; the image-only PDF is built from the identical PNG pixels and checked for absence of selectable text. The degraded JPEG uses resize, blur, rotation and compression. The fixtures are deliberately marked not payable and contain a fake IBAN. This diagnostic is separate from the 72-case report; it does not score line items or approval decisions.
+
+Local exploratory run with `local-labels-ocr-v4` and Tesseract 5.5.0:
+
+| Matched format | Exact / 54 | Missing | Wrong nonempty |
+| --- | ---: | ---: | ---: |
+| Native-text digital PDF | 39 | 15 | 0 |
+| Clear raster PNG (1395 × 1800) | 14 | 40 | 0 |
+| Image-only PDF wrapping the same PNG | 14 | 39 | 1 |
+| Degraded JPEG | 2 | 52 | 0 |
+
+Arabic native PDF: 9/18 exact; Arabic image-only PDF: 2/18 exact, 15 missing, one wrong nonempty (fictional total 1979.61 read as 1). No raster IBAN was read correctly. The reader's PDF rendering and image preprocessing differ, so the same-pixels pair compares the full input-format pipeline, not just the OCR engine. A zero wrong count with almost all fields missing is **not** high accuracy. CI records a separate matched-format artifact with per-field and per-language exact/missing/wrong counts.
+
+First authorized private shadow pilot: restrict OCR-assisted review to supported PO-backed digital PDFs with usable native text, or separately validated structured XML. Image-only inputs (including raster-only PDFs and otherwise clear photos) require manual entry/rescan, and every field and line still needs human comparison with the source. The diagnostic is small, generated and not representative of real vendor documents; test a new permissioned anonymized batch and compare review effort and reconciled outcomes before widening the lane. No automatic accounting posting or payment.

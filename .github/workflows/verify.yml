@@ -51,6 +51,13 @@ jobs:
         with:
           name: local-reader-heldout
           path: /tmp/tasdeeq-local-test.json
+      - name: Compare matched fictional digital and raster formats
+        run: python -m scripts.evaluate_matched --output /tmp/tasdeeq-matched-format.json
+      - name: Save matched-format quality report
+        uses: actions/upload-artifact@v4
+        with:
+          name: matched-format-ocr
+          path: /tmp/tasdeeq-matched-format.json
       - run: python -m scripts.verify_secrets
       - name: Dependency security audit
         id: dependency_audit
