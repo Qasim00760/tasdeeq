@@ -198,3 +198,47 @@ test("dashboard filters, review controls, catalog and sign out", async ({
   await btn(p, "Sign out").click();
   await expect(btn(p, "Enter as Clerk")).toBeVisible();
 });
+
+test("private structured invoice, receipt hold, full review and independent export", async ({ page: p }) => {
+  const setup = JSON.parse(execFileSync("python", ["-m", "tests.browser_finance"], { encoding: "utf8" }));
+  try {
+    await p.goto("/");
+    await p.evaluate((token) => sessionStorage.setItem("token", token), setup.admin);
+    await p.reload();
+    await expect(p.getByText(/Financial pilot/)).toBeVisible();
+    await p.locator("input[type=file]").setInputFiles(setup.file);
+    await expect(p.locator("tr").filter({ hasText: "TEST-001" })).toContainText("Needs review", { timeout: 30000 });
+    await btn(p, "TEST-001").click();
+    await expect(p.getByText(/exceeds received, uninvoiced quantity/)).toBeVisible();
+    await p.getByLabel(/I checked the full original invoice/).check();
+    await btn(p, "Save & recheck").click();
+    await expect(p.getByText(/Saved · Needs review/)).toBeVisible();
+    await nav(p, "Goods receipts");
+    await p.locator("input[type=file]").setInputFiles({
+      name:"receipts.csv", mimeType:"text/csv",
+      buffer:Buffer.from("reference,po,sku,received_on,quantity\nGRN-UI-001,PO-82,BX1,2026-03-09,2")
+    });
+    await expect(p.getByText("1 rows imported")).toBeVisible();
+    await nav(p, "Invoices");
+    await btn(p, "TEST-001").click();
+    await p.getByLabel(/I checked the full original invoice/).check();
+    await btn(p, "Save & recheck").click();
+    await expect(p.locator(".badge")).toHaveText("Ready for approval");
+    await p.evaluate((token) => sessionStorage.setItem("token", token), setup.approver);
+    await p.reload();
+    await btn(p, "TEST-001").click();
+    await p.getByLabel("Decision comment").fill("Synthetic independent approval test");
+    await btn(p, "Approve").click();
+    await expect(p.locator(".badge")).toHaveText("Approved");
+    await nav(p, "Invoices");
+    await p.getByLabel("Select TEST-001").check();
+    const file = p.waitForEvent("download");
+    await btn(p, "Export selected").click();
+    expect((await file).suggestedFilename()).toBe("invoices.xlsx");
+    await expect(p.locator("tr").filter({ hasText: "TEST-001" })).toContainText("Exported");
+    await nav(p, "Bank changes");
+    await expect(p.getByRole("heading", {name:"Supplier bank changes"})).toBeVisible();
+  } finally {
+    execFileSync("python", ["-m", "tests.browser_finance", "cleanup", setup.org]);
+  }
+});

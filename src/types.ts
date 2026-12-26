@@ -42,6 +42,7 @@ export type Invoice = {
     corrected?: string[];
     finance_review?: boolean;
     finance_approved?: boolean;
+    embedded_ubl?: { fields: Fields; lines: Fields[]; warnings: string[]; visual_conflicts: string[] };
   };
   overrides: Record<string, string>;
   approvals: { actor: string }[];

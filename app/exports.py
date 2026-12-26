@@ -15,6 +15,7 @@ import xlsxwriter
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
+from .bank import current_bank_ok
 from .db import User, audit, cfg, digest, engine, js, row, sql, user
 from .extract import HEAD, LINE, NUM
 from .invoices import detail, lock
@@ -134,6 +135,11 @@ def export(body: Batch, u: User = Depends(user)):
     u.require("clerk", "approver", "admin")
     ids = sorted(set(body.ids))
     fmt = body.format
+    if fmt == "webhook" and cfg.financial_mode(demo=u.demo):
+        raise HTTPException(
+            403,
+            "Financial pilot supports reviewed file downloads only; webhook delivery is disabled.",
+        )
     key = digest(js([fmt, ids]).encode())
     with engine.begin() as c:
         lock(c, u.org)
@@ -146,6 +152,11 @@ def export(body: Batch, u: User = Depends(user)):
                     raise HTTPException(
                         409,
                         "Invoice needs financial-mode verification and independent approval before export.",
+                    )
+                if not current_bank_ok(c, u.org, inv["fields"]):
+                    raise HTTPException(
+                        409,
+                        "Supplier master or bank verification changed; re-review the invoice before export.",
                     )
         previous = row(
             c,
@@ -255,6 +266,21 @@ def deliver(j):
             o=org,
             k=key,
         )
+        if cfg.financial_mode(demo=False):
+            # Old queued exports must not start sending private financial
+            # documents after an operator enables the controlled pilot.
+            if batch and row(
+                c, "SELECT lease FROM jobs WHERE lease=:l FOR UPDATE", l=j["lease"]
+            ):
+                for i in batch["ids"]:
+                    audit(
+                        c,
+                        User(str(org), "system", "Worker", "system"),
+                        "Webhook blocked by financial policy",
+                        i,
+                    )
+                sql(c, "DELETE FROM jobs WHERE lease=:l", l=j["lease"])
+            return
     try:
         status = send(j["phase"], key, bytes(batch["data"]))
     except Exception:

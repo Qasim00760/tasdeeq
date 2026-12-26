@@ -453,6 +453,13 @@ export default function Review({
             )}
             {tab === "Checks" && (
               <>
+                {x.detail.embedded_ubl && (
+                  <details className="issue info">
+                    <summary>Embedded UBL XML candidate · not signature or clearance validated</summary>
+                    <p>Compare this source with the visible invoice. Disagreements hold financial-mode invoices.</p>
+                    <pre>{JSON.stringify(x.detail.embedded_ubl, null, 2)}</pre>
+                  </details>
+                )}
                 {!x.checks.length && <p>All checks passed.</p>}
                 {x.checks.map((c, i) => (
                   <div className={"issue " + c.severity} key={i}>

@@ -16,6 +16,7 @@ jobs:
       DATABASE_URL: postgresql+psycopg://postgres@localhost/postgres
       LOCAL_FILES: "true"
       PROVIDER: fake
+      OMP_THREAD_LIMIT: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,6 +31,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara
+          tesseract --list-langs | grep -Fx ara
+          tesseract --list-langs | grep -Fx eng
       - run: pip install -r requirements-dev.txt
       - run: npm ci
       - run: npx playwright install --with-deps chromium
@@ -48,3 +54,5 @@ jobs:
           trap 'docker logs tasdeeq-check && docker rm -f tasdeeq-check' EXIT
           curl --fail --retry 20 --retry-connrefused --retry-delay 2 http://127.0.0.1:8123/api/v1/health | grep -F '"ok":true'
           docker logs tasdeeq-check 2>&1 | grep -F 'Worker ready'
+          docker exec tasdeeq-check tesseract --list-langs | grep -Fx ara
+          docker exec tasdeeq-check tesseract --list-langs | grep -Fx eng

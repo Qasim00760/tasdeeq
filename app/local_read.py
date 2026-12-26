@@ -7,41 +7,57 @@ original and fill omissions/line items before the financial approval gate.
 import io
 import re
 import subprocess
+import unicodedata
 from collections import defaultdict
 
 import pymupdf as pdf
 
-from .extract import HEAD, Header, Observation, Reading, digits, norm, render
+from .extract import DAMAGED, HEAD, Header, Observation, Reading, digits, norm, render
 
 LABELS = {
     "invoice_number": ("invoice number", "invoice no", "invoice #", "رقم الفاتورة"),
     "issue_date": ("issue date", "invoice date", "تاريخ الإصدار", "تاريخ الفاتورة"),
     "due_date": ("due date", "تاريخ الاستحقاق"),
-    "po_number": ("purchase order", "po number", "رقم أمر الشراء"),
+    "po_number": ("purchase order", "po number", "رقم أمر الشراء", "أمر الشراء"),
     "currency": ("currency", "العملة"),
     "supplier": ("supplier", "seller", "المورد", "البائع"),
     "tax_number": ("supplier tax number", "vat number", "tax number", "الرقم الضريبي"),
-    "iban": ("iban", "آيبان", "رقم الآيبان"),
+    "iban": ("iban", "آيبان", "رقم الآيبان", "رقم الحساب", "الحساب"),
     "buyer": ("buyer", "customer", "المشتري", "العميل"),
     "subtotal": ("subtotal", "sub total", "المجموع الفرعي"),
     "discount": ("discount", "الخصم"),
     "shipping": ("shipping", "الشحن"),
-    "tax_amount": ("tax amount", "vat amount", "مبلغ الضريبة"),
+    "tax_amount": ("tax amount", "vat amount", "مبلغ الضريبة", "الضريبة"),
     "tax_rate": ("tax rate", "vat rate", "نسبة الضريبة"),
     "total": ("grand total", "invoice total", "total", "الإجمالي", "المجموع الكلي"),
-    "amount_due": ("amount due", "المبلغ المستحق"),
+    "amount_due": ("amount due", "المبلغ المستحق", "المستحق"),
 }
 
 
 def candidates(pages):
     found: dict[str, list[Observation]] = defaultdict(list)
+    all_labels = {label.casefold() for group in LABELS.values() for label in group}
+
+    def plain(text):
+        return re.sub(
+            r"[\u0640\u064b-\u065f]", "", unicodedata.normalize("NFKC", text)
+        ).strip()
+
     for n, text in enumerate(pages, 1):
         # Labels are deliberately anchored; don't confuse a buyer's VAT number
         # with a supplier or an arbitrary occurrence of the word "total".
-        lines = [line.strip() for line in text.splitlines() if line.strip()]
+        lines = [plain(line) for line in text.splitlines() if line.strip()]
         for i, line in enumerate(lines):
             for field, labels in LABELS.items():
-                for label in labels:
+                bilingual = [
+                    a + " / " + b
+                    for a in labels
+                    for b in labels
+                    if a != b
+                    and bool(re.search(r"[\u0620-\u064a]", a))
+                    != bool(re.search(r"[\u0620-\u064a]", b))
+                ]
+                for label in sorted([*bilingual, *labels], key=len, reverse=True):
                     match = re.fullmatch(
                         rf"{re.escape(label)}(?:[.:：#]\s*|\s+)(.+)", line, re.I
                     )
@@ -53,7 +69,19 @@ def candidates(pages):
                         source = lines[i + 1]
                     else:
                         continue
-                    if len(source) > 200:
+                    if (
+                        len(source) > 200
+                        or source.rstrip(".:：#").strip().casefold() in all_labels
+                    ):
+                        continue
+                    if field in {"supplier", "buyer"} and not any(
+                        c.isalpha() for c in source
+                    ):
+                        continue
+                    if any(
+                        source.casefold().startswith(label + ":")
+                        for label in all_labels
+                    ):
                         continue
                     if field in {
                         "total",
@@ -126,10 +154,20 @@ class Local:
         pages = []
         if mime == "application/pdf":
             with pdf.open(stream=data, filetype="pdf") as doc:
+                if doc.embfile_count():
+                    from .structured import attachment, reading
+
+                    structured = attachment(doc)
+                    if structured is not None:
+                        return reading(structured), {}
                 for n, page in enumerate(doc, 1):
                     text = page.get_text(sort=True)[:200_000]
                     # Scans and broken embedded-font encodings need OCR.
-                    if len(digits(text)) < 50 or "\ufffd" in text:
+                    if (
+                        len(digits(text)) < 50
+                        or DAMAGED.search(text)
+                        or re.search(r"[\ufb50-\ufdff\ufe70-\ufeff]", text)
+                    ):
                         text = ocr(data, mime, n) or text
                     pages.append(text)
         else:

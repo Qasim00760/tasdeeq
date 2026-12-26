@@ -178,3 +178,30 @@ def test_local_provider_reads_digital_pdf(monkeypatch):
     assert r.fields.total.value == "1380.00"
     assert r.fields.supplier.value == "Wadi Paper"
     assert r.fields.type.value == "invoice"
+
+
+def test_real_local_ocr_of_clean_scan():
+    import shutil
+
+    import pymupdf as pdf
+
+    from app.extract import render
+
+    if shutil.which("tesseract") is None:
+        pytest.skip("Local OCR binary not installed; CI installs both language packs.")
+    with pdf.open() as doc:
+        page = doc.new_page(width=420, height=240)
+        page.insert_text(
+            (20, 35),
+            "Invoice number: QC-201\nSupplier: Wadi Paper\nSubtotal: 1200.00\nTax amount: 180.00\nTotal: 1380.00 SAR",
+            fontsize=16,
+        )
+        data = doc.tobytes()
+    import io
+
+    output = io.BytesIO()
+    render(data, "application/pdf").save(output, format="PNG")
+    r, _ = Local().read(output.getvalue(), "image/png")
+    assert r.fields.invoice_number.value == "QC-201"
+    assert r.fields.subtotal.value == "1200.00"
+    assert r.fields.total.value == "1380.00"

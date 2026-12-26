@@ -3,7 +3,7 @@
 import re
 from decimal import ROUND_HALF_UP, Decimal
 
-from .extract import norm
+from .extract import NUM, norm
 from .rules import key, money
 
 
@@ -68,6 +68,11 @@ def financial_checks(f, lines, supplier, prior, meta, issues):
     if not supplier:
         hold("finance_supplier", "Supplier must exist in the verified supplier master.")
     else:
+        if supplier.get("name") and supplier["name"] != f.get("supplier"):
+            hold(
+                "finance_supplier_name",
+                "Use the verified supplier master name exactly.",
+            )
         tax = norm("tax_number", supplier.get("tax_number"))
         if not tax or tax != f.get("tax_number"):
             hold(
@@ -182,6 +187,60 @@ def financial_checks(f, lines, supplier, prior, meta, issues):
                 "Tax amount does not reconcile with reviewed line rates.",
                 calculated=str(tax_sum),
                 printed=f.get("tax_amount"),
+            )
+    embedded = meta.get("embedded_ubl")
+    if embedded:
+        if embedded.get("warnings") or embedded.get("visual_conflicts"):
+            hold(
+                "finance_xml_source",
+                "Embedded XML is incomplete, unsupported or conflicts with the visible invoice. Request a corrected source document.",
+                warnings=embedded.get("warnings"),
+                conflicts=embedded.get("visual_conflicts"),
+            )
+
+        def agrees(k, expected, actual):
+            if expected is None:
+                return True
+            if actual is None:
+                return False
+            if k in NUM:
+                return money(expected) == money(actual)
+            return norm(k, expected) == norm(k, actual)
+
+        differences = [
+            k
+            for k in (
+                "invoice_number",
+                "issue_date",
+                "currency",
+                "po_number",
+                "tax_number",
+                "subtotal",
+                "tax_amount",
+                "total",
+                "amount_due",
+                "discount",
+                "shipping",
+            )
+            if not agrees(k, embedded["fields"].get(k), f.get(k))
+        ]
+        if len(lines) != len(embedded["lines"]):
+            differences.append("line_count")
+        else:
+            for n, (actual, source) in enumerate(
+                zip(lines, embedded["lines"], strict=True), 1
+            ):
+                for k in ("sku", "quantity", "unit_price", "tax_rate", "line_total"):
+                    current = actual.get(k)
+                    if current is None and k == "tax_rate":
+                        current = f.get("tax_rate")
+                    if not agrees(k, source.get(k), current):
+                        differences.append(f"line_{n}_{k}")
+        if differences:
+            hold(
+                "finance_xml_disagreement",
+                "Reviewed fields do not match the embedded structured invoice.",
+                differences=differences,
             )
     # Warnings about taxes, dates, duplicates and unreadable QR become holds.
     for issue in issues:

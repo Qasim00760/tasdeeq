@@ -1,10 +1,12 @@
 import Quality from "./Quality";
+import BankChanges from "./BankChanges";
 import { ChartNoAxesColumn } from "lucide-react";
 import { useState, useEffect } from "react";
 import {
   LayoutDashboard,
   Files,
   ClipboardCheck,
+  ShieldCheck as ShieldCheckPlaceholder,
   Building2,
   ShoppingCart,
   Settings2,
@@ -35,6 +37,7 @@ const nav = {
   Suppliers: Building2,
   "Purchase orders": ShoppingCart,
   "Goods receipts": ClipboardCheck,
+  "Bank changes": ShieldCheckPlaceholder,
   Quality: ChartNoAxesColumn,
   Settings: Settings2,
 };
@@ -401,7 +404,7 @@ export default function Desk({
         <Brand />
         <nav aria-label="Workspace">
           {Object.entries(nav)
-            .filter(([k]) => k !== "Settings" || u.role === "admin")
+            .filter(([k]) => (k !== "Settings" || u.role === "admin") && (k !== "Bank changes" || (!!me.financial_mode && ["admin", "approver"].includes(u.role))))
             .map(([k, Icon]) => (
               <button
                 key={k}
@@ -505,6 +508,8 @@ export default function Desk({
             />
           ) : screen === "Quality" ? (
             <Quality />
+          ) : screen === "Bank changes" ? (
+            <BankChanges role={u.role} />
           ) : screen === "Settings" ? (
             <Settings gemini={me.provider === "gemini"} />
           ) : screen === "Suppliers" || screen === "Purchase orders" || screen === "Goods receipts" ? (

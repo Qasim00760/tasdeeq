@@ -12,3 +12,4 @@ hijridate
 zxing-cpp
 xlsxwriter
 urllib3
+defusedxml

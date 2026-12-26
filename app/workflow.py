@@ -3,6 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from .bank import pending
 from .db import User, audit, cfg, engine, js, rows, sql, user
 from .extract import HEAD, LINE, norm
 from .finance import financial_checks
@@ -57,6 +58,15 @@ def recheck(c, u, i, f, lines):
     financial = cfg.financial_mode(demo=u.demo)
     if financial:
         financial_checks(f, lines, supplier, existing, inv["detail"], issues)
+        if supplier and pending(c, u.org, supplier["name"]):
+            issues.append(
+                {
+                    "code": "finance_bank_pending",
+                    "message": "Supplier bank change is pending independent verification.",
+                    "severity": "block",
+                    "facts": {},
+                }
+            )
         if (
             supplier
             and supplier.get("tax_number")
@@ -191,11 +201,14 @@ def edit(i: UUID, body: Edit, u: User = Depends(user)):
         financial = cfg.financial_mode(demo=u.demo)
         if set(body.confirmed) - set(HEAD):
             raise HTTPException(422, "Unexpected confirmation field.")
-        if financial:
-            # Attestation is tied to this exact saved revision, not inherited
-            # across edits; all server-side validations still run.
-            meta["finance_review"] = body.finance_review
+        # No prior financial attestation survives any edit, even if a server
+        # is temporarily switched to recorded/test mode.
+        if financial or "finance_review" in meta or "finance_approved" in meta:
+            meta["finance_review"] = financial and body.finance_review
             meta["finance_approved"] = False
+        if financial:
+            # Attestation is tied to the exact saved revision.
+
             if body.finance_review:
                 meta["corrected"] = sorted(set(meta.get("corrected", []) + HEAD))
             else:
@@ -324,7 +337,7 @@ def decide(i: UUID, body: Decision, u: User = Depends(user)):
         if cfg.financial_mode(demo=u.demo) and status == "approved":
             sql(
                 c,
-                """UPDATE invoices SET detail=detail || '{"finance_approved":true}'::jsonb WHERE organization_id=:o AND id=:i""",
+                "UPDATE invoices SET detail=detail || jsonb_build_object('finance_approved', true) WHERE organization_id=:o AND id=:i",
                 o=u.org,
                 i=i,
             )

@@ -14,12 +14,12 @@ export default defineConfig({
     {
       command: "python -m uvicorn app.main:app --no-access-log",
       url: "http://127.0.0.1:8000/api/v1/health",
-      env: { LOCAL_FILES: "true", PROVIDER: "fake" },
+      env: { LOCAL_FILES: "true", PROVIDER: "fake", PRIVATE_PROVIDER: "local" },
     },
     {
       command: "python -m app.worker",
       wait: { stdout: /Worker ready/ },
-      env: { LOCAL_FILES: "true", PROVIDER: "fake", PYTHONUNBUFFERED: "1" },
+      env: { LOCAL_FILES: "true", PROVIDER: "fake", PRIVATE_PROVIDER: "local", PYTHONUNBUFFERED: "1" },
     },
     {
       command: "npm run dev -- --host 127.0.0.1 --strictPort",
