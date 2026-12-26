@@ -24,5 +24,9 @@ services:
         value: "false"
       - key: PROVIDER
         value: fake
+      - key: PRIVATE_PROVIDER
+        value: local
+      - key: PRIVATE_EXTERNAL_DOCUMENTS_APPROVED
+        value: "false"
       - key: DAILY_REQUESTS
         value: "40"

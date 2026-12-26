@@ -3,8 +3,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from .db import User, audit, engine, js, rows, sql, user
+from .bank import pending
+from .db import User, audit, cfg, engine, js, rows, sql, user
 from .extract import HEAD, LINE, norm
+from .finance import financial_checks
 from .invoices import detail, lock
 from .orders import match
 from .rules import DEFAULTS, check, key
@@ -53,7 +55,42 @@ def recheck(c, u, i, f, lines):
         meta=inv["detail"],
         ev=inv["evidence"],
     )
-    comparison, links = match(c, u.org, f, lines, opts, issues)
+    financial = cfg.financial_mode(demo=u.demo)
+    if financial:
+        # The controlled pilot has no exception-approval workflow. Unresolved
+        # tax, date, similarity and QR warnings therefore also hold readiness.
+        for issue in issues:
+            if issue["severity"] == "warn":
+                issue["severity"] = "block"
+        financial_checks(f, lines, supplier, existing, inv["detail"], issues)
+        if supplier and pending(c, u.org, supplier["name"]):
+            issues.append(
+                {
+                    "code": "finance_bank_pending",
+                    "message": "Supplier bank change is pending independent verification.",
+                    "severity": "block",
+                    "facts": {},
+                }
+            )
+        if (
+            supplier
+            and supplier.get("tax_number")
+            and sum(
+                norm("tax_number", s.get("tax_number"))
+                == norm("tax_number", supplier.get("tax_number"))
+                for s in suppliers
+            )
+            > 1
+        ):
+            issues.append(
+                {
+                    "code": "finance_supplier_identity",
+                    "message": "More than one supplier record has this tax ID. Resolve the master data.",
+                    "severity": "block",
+                    "facts": {},
+                }
+            )
+    comparison, links = match(c, u.org, f, lines, opts, issues, financial=financial)
     sql(
         c,
         "UPDATE invoices SET detail=detail || cast(:m as jsonb) WHERE organization_id=:o AND id=:i",
@@ -91,7 +128,8 @@ def recheck(c, u, i, f, lines):
             **{**issue, "facts": js(issue["facts"])},
         )
     blocked = any(
-        x["severity"] == "block" and x["code"] not in inv["overrides"] for x in issues
+        x["severity"] == "block" and (financial or x["code"] not in inv["overrides"])
+        for x in issues
     )
     status = "needs_review" if blocked else "ready_for_approval"
     sql(
@@ -123,7 +161,8 @@ class Version(BaseModel):
 class Edit(Version):
     fields: dict[str, str | None]
     lines: list[dict[str, str | None]] = Field(max_length=500)
-    confirmed: list[str] = []
+    confirmed: list[str] = Field(default_factory=list, max_length=len(HEAD))
+    finance_review: bool = False
 
 
 def current(c, u, i, body, allowed):
@@ -164,6 +203,21 @@ def edit(i: UUID, body: Edit, u: User = Depends(user)):
         f = normalize(body.fields, HEAD)
         lines = [normalize(x, LINE) for x in body.lines]
         meta = old["detail"]
+        financial = cfg.financial_mode(demo=u.demo)
+        if set(body.confirmed) - set(HEAD):
+            raise HTTPException(422, "Unexpected confirmation field.")
+        # No prior financial attestation survives any edit, even if a server
+        # is temporarily switched to recorded/test mode.
+        if financial or "finance_review" in meta or "finance_approved" in meta:
+            meta["finance_review"] = financial and body.finance_review
+            meta["finance_approved"] = False
+        if financial:
+            # Attestation is tied to the exact saved revision.
+
+            if body.finance_review:
+                meta["corrected"] = sorted(set(meta.get("corrected", []) + HEAD))
+            else:
+                meta["corrected"] = []
         meta["corrected"] = sorted(
             set(
                 meta.get("corrected", [])
@@ -190,7 +244,12 @@ def edit(i: UUID, body: Edit, u: User = Depends(user)):
             "Edited",
             i,
             old={k: old[k] for k in ["fields", "lines", "approvals"]},
-            new={"fields": f, "lines": lines, "confirmed": body.confirmed},
+            new={
+                "fields": f,
+                "lines": lines,
+                "confirmed": body.confirmed,
+                "finance_review": body.finance_review if financial else False,
+            },
         )
         recheck(c, u, i, f, lines)
         return detail(c, u, i)
@@ -204,6 +263,10 @@ class Override(Version):
 @router.post("/invoices/{i}/override")
 def override(i: UUID, body: Override, u: User = Depends(user)):
     u.require("admin")
+    if cfg.financial_mode(demo=u.demo):
+        raise HTTPException(
+            403, "Financial pilot holds require correction; overrides are disabled."
+        )
     with engine.begin() as c:
         inv = current(c, u, i, body, ["needs_review"])
         if not body.reason.strip() or not any(
@@ -275,6 +338,13 @@ def decide(i: UUID, body: Decision, u: User = Depends(user)):
                 "approved"
                 if len(inv["approvals"]) + 1 >= required
                 else "ready_for_approval"
+            )
+        if cfg.financial_mode(demo=u.demo) and status == "approved":
+            sql(
+                c,
+                "UPDATE invoices SET detail=detail || jsonb_build_object('finance_approved', true) WHERE organization_id=:o AND id=:i",
+                o=u.org,
+                i=i,
             )
         sql(
             c,

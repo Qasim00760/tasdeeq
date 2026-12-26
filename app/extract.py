@@ -173,6 +173,18 @@ def norm(k, v):
     return s
 
 
+def source_disagrees(k, value, source):
+    """A directly normalized literal must agree with its extracted value."""
+    if value is None or k not in NUM | set(IDS) | {"issue_date", "due_date"}:
+        return False
+    source_value = norm(k, source)
+    if source_value is None:
+        return False
+    return (
+        Decimal(value) != Decimal(source_value) if k in NUM else value != source_value
+    )
+
+
 def inspect(data: bytes):
     if len(data) > 10 * 1024 * 1024:
         raise ValueError("File exceeds 10 MB.")
@@ -183,6 +195,10 @@ def inspect(data: bytes):
                     raise ValueError("Unlock the encrypted PDF before uploading.")
                 if doc.is_repaired or not len(doc):
                     raise ValueError("Corrupt PDF. Export a new copy.")
+                if doc.embfile_count():
+                    from .structured import attachment
+
+                    attachment(doc)
                 if len(doc) > 10:
                     raise ValueError("PDF exceeds 10 pages.")
                 for p in doc:
@@ -314,6 +330,10 @@ def observe(reading: Reading, data, mime):
                     ]
         elif item["page"] != 1:
             raise ValueError("Invalid evidence page")
+        # Finding a source string is not enough: its recognized value has to
+        # agree with the model's value. Check amounts as Decimals, not strings.
+        if source_disagrees(k, v, item["source"]):
+            evidence["state"] = "Check this"
         if k in ("issue_date", "due_date") and re.search(
             r"(?<![0-9])(?:0?[1-9]|1[0-2])[-/](?:0?[1-9]|1[0-2])[-/]\d{4}",
             digits(item["source"]),
@@ -334,6 +354,37 @@ def observe(reading: Reading, data, mime):
     if not fields["supplier"] and fields["supplier_ar"]:
         fields["supplier"] = fields["supplier_ar"]
         ev["supplier"] = {**ev["supplier_ar"]}
+    embedded = None
+    if doc is not None and doc.embfile_count():
+        from .local_read import candidates
+        from .structured import attachment
+
+        embedded = attachment(doc)
+        if embedded:
+            # Independently compare clearly labelled visible text against
+            # structured data. Neither source wins silently if they conflict.
+            visual = candidates([doc[i].get_text(sort=True)[:200_000] for i in range(len(doc))])
+            embedded["visual_conflicts"] = [
+                k
+                for k, v in embedded["fields"].items()
+                if k
+                in {
+                    "invoice_number",
+                    "issue_date",
+                    "currency",
+                    "tax_number",
+                    "subtotal",
+                    "tax_amount",
+                    "total",
+                }
+                and v is not None
+                and getattr(visual.fields, k) is not None
+                and (norm(k, getattr(visual.fields, k).value) != norm(k, v))
+                and (
+                    k not in NUM
+                    or Decimal(norm(k, getattr(visual.fields, k).value)) != Decimal(v)
+                )
+            ]
     qr = []
     for n in range(len(doc) if doc is not None else 1):
         for code in zxingcpp.read_barcodes(
@@ -354,6 +405,7 @@ def observe(reading: Reading, data, mime):
             "multiple": reading.multiple,
             "qr": qr,
             "raw_lines": [x.model_dump() for x in reading.lines],
+            **({"embedded_ubl": embedded} if embedded is not None else {}),
         },
     )
 
@@ -364,6 +416,10 @@ class Provider(Protocol):
     @property
     def model(self) -> str: ...
     def read(self, data: bytes, mime: str) -> tuple[Reading, dict]: ...
+
+
+def known_sample(data):
+    return (Path("records") / (digest(data) + ".json")).is_file()
 
 
 class Fake:

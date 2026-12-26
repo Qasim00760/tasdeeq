@@ -86,3 +86,34 @@ def test_spare_workspaces():
             )
         while cleanup():
             pass
+
+
+def test_expired_demo_key_creates_new_isolated_workspace():
+    c = TestClient(app)
+    prior = c.post("/api/v1/demo", json={"role": "clerk"}).json()
+    c.headers["Authorization"] = "Bearer " + prior["token"]
+    old = c.get("/api/v1/me").json()["user"]["org"]
+    with engine.begin() as db:
+        sql(
+            db,
+            "UPDATE organizations SET expires_at=now()-interval '1 minute' WHERE id=:o",
+            o=old,
+        )
+    result = c.post(
+        "/api/v1/demo", json={"role": "approver", "workspace": prior["workspace"]}
+    )
+    assert result.is_success, result.text
+    fresh = result.json()
+    assert fresh["renewed"] is True and fresh["workspace"] != prior["workspace"]
+    c.headers["Authorization"] = "Bearer " + fresh["token"]
+    profile = c.get("/api/v1/me").json()
+    assert profile["user"]["org"] != old and profile["user"]["role"] == "approver"
+    assert len(c.get("/api/v1/invoices").json()) == 3
+    with engine.begin() as db:
+        sql(
+            db,
+            "UPDATE organizations SET expires_at=now()-interval '1 minute' WHERE id=:o",
+            o=profile["user"]["org"],
+        )
+    while cleanup():
+        pass

@@ -36,12 +36,20 @@ export type Invoice = {
   created: string;
   failure: string;
   pages: number;
-  detail: { suggestions?: string[]; comparison?: Record<string, string>[] };
+  detail: {
+    suggestions?: string[];
+    comparison?: Record<string, string>[];
+    corrected?: string[];
+    finance_review?: boolean;
+    finance_approved?: boolean;
+    embedded_ubl?: { fields: Fields; lines: Fields[]; warnings: string[]; visual_conflicts: string[] };
+  };
   overrides: Record<string, string>;
   approvals: { actor: string }[];
   uploader: string;
 };
 export type User = {
+  org: string;
   role: string;
   label: string;
   actor: string;

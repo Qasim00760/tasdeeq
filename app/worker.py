@@ -4,9 +4,19 @@ from decimal import Decimal
 from fastapi import HTTPException
 
 from .db import User, audit, cfg, engine, js, limit, row, sql
-from .extract import VERSION, Fake, Fallback, Gemini, Provider, estimate, observe
+from .extract import (
+    VERSION,
+    Fake,
+    Fallback,
+    Gemini,
+    Provider,
+    estimate,
+    known_sample,
+    observe,
+)
 from .files import storage
 from .invoices import lock
+from .local_read import Local
 from .workflow import recheck
 
 
@@ -71,11 +81,14 @@ def process(j):
         return
     u = User(org, "system", "Worker", "system", demo=doc["demo"])
     attempt = j["attempts"]
+    mode = cfg.provider_for(demo=u.demo)
     p: Provider = (
         Fake()
-        if cfg.provider_for(demo=u.demo) == "fake"
+        if mode == "fake"
+        else Local()
+        if mode == "local"
         else Fallback()
-        if attempt >= 3 and cfg.fallback_url
+        if attempt >= 3 and cfg.fallback_url and not cfg.financial_mode(demo=u.demo)
         else Gemini()
     )
     start = time.monotonic()
@@ -85,7 +98,9 @@ def process(j):
     try:
         mime = doc["mime"]
         data = storage("get", org, i)
-        if p.name != "fake":
+        if p.name in ("gemini", "fallback"):
+            if not cfg.private_external_documents_approved and not known_sample(data):
+                raise LookupError("Confidential-document permission is not configured.")
             limit("ai:" + org, cfg.daily_requests, 86400)
         reading, usage = p.read(data, mime)
         with engine.begin() as c:
@@ -108,7 +123,7 @@ def process(j):
         lock(c, org)
         if not row(c, "SELECT lease FROM jobs WHERE lease=:l FOR UPDATE", l=j["lease"]):
             return
-        cost = Decimal(0) if p.name == "fake" else estimate(p.model, usage)
+        cost = Decimal(0) if p.name in ("fake", "local") else estimate(p.model, usage)
         sql(
             c,
             """INSERT INTO ai_runs VALUES(:o,:i,now(),:p,:m,:v,cast(:t as jsonb),:ms,:cost,:outcome)""",

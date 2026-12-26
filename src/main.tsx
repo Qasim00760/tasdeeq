@@ -23,9 +23,9 @@ function App() {
       });
       sessionStorage.setItem("workspace", r.workspace);
       sessionStorage.setItem("token", r.token);
-      await identify();
+      const identified = await identify();
+      if (identified && r.renewed) fail("Your previous sample workspace expired. A fresh demo is open.");
     } catch (e) {
-      sessionStorage.removeItem("workspace");
       fail(String(e));
     } finally {
       wait(false);
@@ -34,9 +34,12 @@ function App() {
   async function identify() {
     try {
       set(await api("/me"));
+      return true;
     } catch (e) {
+      set(undefined);
       fail(String(e));
       sessionStorage.removeItem("token");
+      return false;
     } finally {
       wait(false);
     }
@@ -74,7 +77,7 @@ function App() {
       <>
         <div role="status">{error}</div>
         <Desk
-          key={me.user.actor}
+          key={me.user.org + ":" + me.user.actor}
           me={me}
           logout={logout}
           switchRole={
