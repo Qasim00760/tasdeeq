@@ -4,7 +4,23 @@ from datetime import date, datetime
 from decimal import Decimal as D
 from difflib import SequenceMatcher
 
-from .extract import digits, norm
+from .extract import digits, norm, source_disagrees
+
+# These fields can change who is paid, how much, or whether a bill is duplicated.
+REVIEW_FIELDS = frozenset(
+    (
+        "invoice_number",
+        "supplier",
+        "tax_number",
+        "iban",
+        "issue_date",
+        "currency",
+        "subtotal",
+        "tax_amount",
+        "total",
+        "amount_due",
+    )
+)
 
 DEFAULTS = {
     "rules": [
@@ -105,7 +121,15 @@ def check(
     for k, x in ev.items():
         if k in missing or k in meta.get("corrected", []):
             continue
-        if x["state"] == "Check this":
+        if (
+            x["state"] == "Check this"
+            or source_disagrees(k, f.get(k), x["source"])
+            or (
+                k in REVIEW_FIELDS
+                and f.get(k)
+                and x["state"] == "not independently checked"
+            )
+        ):
             add(
                 "source_" + k,
                 unreadable(k)
@@ -206,7 +230,6 @@ def check(
                 add(
                     "line",
                     f"Line {n} computes to {expected:,.2f}, printed {amount:,.2f}.",
-                    "warn",
                     line=n,
                     expected=str(expected),
                     printed=str(amount),
@@ -245,25 +268,36 @@ def check(
                 invoice=str(other["id"]),
                 sha256=digest,
             )
+        # An invoice identifier is scoped to the supplier, not the amount.
+        # A changed amount/currency must not let a resubmitted invoice escape.
         if not (
             old.get("supplier")
             and key(old["supplier"]) == key(f.get("supplier"))
-            and old.get("currency") == f.get("currency")
-            and old.get("total")
-            and money(old["total"]) == total
+            and old.get("invoice_number")
             and f.get("invoice_number")
         ):
             continue
-        a, b = old.get("invoice_number"), f["invoice_number"]
-        facts = dict(invoice=str(other["id"]), previous=a, current=b, total=str(total))
+        a, b = old["invoice_number"], f["invoice_number"]
+        facts = dict(
+            invoice=str(other["id"]),
+            previous=a,
+            current=b,
+            total=str(total),
+            previous_total=old.get("total"),
+            previous_currency=old.get("currency"),
+            currency=f.get("currency"),
+        )
         if key(a) == key(b):
             add(
                 "duplicate",
-                f"Duplicate invoice {a} from this supplier for the same amount.",
+                f"Invoice {a} was already recorded for this supplier. Check for a duplicate or amendment.",
                 **facts,
             )
         elif (
-            old.get("issue_date")
+            old.get("currency") == f.get("currency")
+            and old.get("total")
+            and money(old["total"]) == total
+            and old.get("issue_date")
             and abs(
                 (date.fromisoformat(old["issue_date"]) - date.fromisoformat(day)).days
             )

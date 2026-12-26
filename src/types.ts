@@ -36,7 +36,11 @@ export type Invoice = {
   created: string;
   failure: string;
   pages: number;
-  detail: { suggestions?: string[]; comparison?: Record<string, string>[] };
+  detail: {
+    suggestions?: string[];
+    comparison?: Record<string, string>[];
+    corrected?: string[];
+  };
   overrides: Record<string, string>;
   approvals: { actor: string }[];
   uploader: string;

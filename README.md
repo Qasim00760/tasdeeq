@@ -131,3 +131,5 @@ For live validation, confirm quota and data handling first. Run `notepad .env` i
 ## Not included
 
 Supplier payments, bank integration, submission to tax authorities, live SAP, Odoo or QuickBooks connectors, email inbox import, a mobile app, billing and model fine-tuning.
+
+Production-readiness findings and next steps: [review](docs/production-readiness.md).

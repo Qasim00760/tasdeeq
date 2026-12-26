@@ -353,31 +353,37 @@ export default function Review({
                         <small>
                           {!x.fields[k]
                             ? "Missing"
-                            : x.evidence[k]?.state === "Verified" &&
-                                x.fields[k] === x.evidence[k]?.value
-                              ? "Verified"
-                              : x.evidence[k]?.state ===
-                                    "not independently checked" &&
+                            : x.detail.corrected?.includes(k) &&
+                                !x.checks.some((c) => c.code === "source_" + k)
+                              ? "Reviewed manually"
+                              : x.evidence[k]?.state === "Verified" &&
                                   x.fields[k] === x.evidence[k]?.value
-                                ? "Not verified"
-                                : "Check this"}
+                                ? "Verified"
+                                : x.evidence[k]?.state ===
+                                      "not independently checked" &&
+                                    x.fields[k] === x.evidence[k]?.value
+                                  ? "Not verified"
+                                  : "Check this"}
                         </small>
-                        {x.evidence[k]?.state === "Check this" && editable && (
-                          <span>
-                            <input
-                              type="checkbox"
-                              checked={confirmed.includes(k)}
-                              onChange={(e) =>
-                                confirm(
-                                  e.target.checked
-                                    ? [...confirmed, k]
-                                    : confirmed.filter((v) => v !== k),
-                                )
-                              }
-                            />{" "}
-                            Confirm source
-                          </span>
-                        )}
+                        {editable &&
+                          (x.evidence[k]?.state === "Check this" ||
+                            x.checks.some((c) => c.code === "source_" + k)) &&
+                          !x.detail.corrected?.includes(k) && (
+                            <span>
+                              <input
+                                type="checkbox"
+                                checked={confirmed.includes(k)}
+                                onChange={(e) =>
+                                  confirm(
+                                    e.target.checked
+                                      ? [...confirmed, k]
+                                      : confirmed.filter((v) => v !== k),
+                                  )
+                                }
+                              />{" "}
+                              Confirm source
+                            </span>
+                          )}
                       </label>
                     ))}
                   </div>

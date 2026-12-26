@@ -31,6 +31,7 @@ def test_metrics():
     }
     result = scores([row, wrong], ["total"])
     assert result["Wrong reaching ready"] == "100.0% (1/1)"
+    assert result["Clean reaching ready"] == "100.0% (1/1)"
     assert result["Line F1"] == "100.0% (4/4)"
     assert result["Field · total"] == "50.0% (1/2)"
     assert result["Detected · total"] == "0.0% (0/1)"

@@ -92,3 +92,19 @@ def test_ambiguous_date_is_explained_once():
     found = [x for x in check(f, lines, ev=ev) if "issue_date" in x["code"]]
     assert len(found) == 1 and found[0]["severity"] == "block"
     assert "05-01-2025 is ambiguous" in found[0]["message"]
+
+
+def test_source_must_match_normalized_extracted_value():
+    data = page("٢٦٤٫٣٢", "INV-101", "2025-01-05")
+    _, _, ev, _ = read(
+        data,
+        total=("264.30", "٢٦٤٫٣٢"),
+        invoice_number=("INV-102", "INV-101"),
+        issue_date=("2025-01-06", "2025-01-05"),
+    )
+    assert all(
+        ev[k]["state"] == "Check this"
+        for k in ("total", "invoice_number", "issue_date")
+    )
+    ev = read(data, total=("264.320", "٢٦٤٫٣٢"))[2]
+    assert ev["total"]["state"] == "Verified"

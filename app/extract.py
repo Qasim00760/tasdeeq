@@ -173,6 +173,18 @@ def norm(k, v):
     return s
 
 
+def source_disagrees(k, value, source):
+    """A directly normalized literal must agree with its extracted value."""
+    if value is None or k not in NUM | set(IDS) | {"issue_date", "due_date"}:
+        return False
+    source_value = norm(k, source)
+    if source_value is None:
+        return False
+    return (
+        Decimal(value) != Decimal(source_value) if k in NUM else value != source_value
+    )
+
+
 def inspect(data: bytes):
     if len(data) > 10 * 1024 * 1024:
         raise ValueError("File exceeds 10 MB.")
@@ -314,6 +326,10 @@ def observe(reading: Reading, data, mime):
                     ]
         elif item["page"] != 1:
             raise ValueError("Invalid evidence page")
+        # Finding a source string is not enough: its recognized value has to
+        # agree with the model's value. Check amounts as Decimals, not strings.
+        if source_disagrees(k, v, item["source"]):
+            evidence["state"] = "Check this"
         if k in ("issue_date", "due_date") and re.search(
             r"(?<![0-9])(?:0?[1-9]|1[0-2])[-/](?:0?[1-9]|1[0-2])[-/]\d{4}",
             digits(item["source"]),

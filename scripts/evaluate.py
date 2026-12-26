@@ -126,7 +126,7 @@ def scores(entries, codes):
         )
     if not total or "detected" not in entries[0]:
         return metrics
-    found = expected = tp = correct = wrong = escaped = 0
+    found = expected = tp = correct = wrong = escaped = safe_ready = 0
     for r in entries:
 
         def items(lines):
@@ -146,6 +146,7 @@ def scores(entries, codes):
         bad = not exact or bool(r["expected"])
         wrong += int(bad)
         escaped += int(bad and r["ready"])
+        safe_ready += int(not bad and r["ready"])
     metrics.update(
         {
             "Unusable answers": rate(sum("failed" in r for r in entries), total),
@@ -154,6 +155,7 @@ def scores(entries, codes):
             "Line F1": rate(2 * tp, expected + found),
             "No extraction correction": rate(correct, total),
             "Wrong reaching ready": rate(escaped, wrong),
+            "Clean reaching ready": rate(safe_ready, total - wrong),
         }
     )
     for code in codes:
@@ -272,7 +274,7 @@ def evaluate(live=False, refresh=False):
 
 Gemini ({cfg.gemini_model}) is {state}. {len(responses)} of {len(held)} test responses are cached. The baseline reads English labels followed by a newline in the PDF text layer. It has no OCR or line parser. Results on synthetic documents may not generalize to real invoices.
 
-The ten key fields are invoice number, issue and due dates, supplier, tax number, IBAN, currency, subtotal, tax amount and total. They were chosen before any Gemini result was seen. Field scores exclude pairs where both values are absent. Lines require an exact normalized row match. Wrong means a transcription error or a planted issue, including warnings. Wrong reaching ready uses all wrong cases as denominator. Detection and false alarm rates use positive and negative cases separately. Latency measures successful provider calls. Estimated cost uses published token prices, not a bill. Partial runs exclude missing responses. An unusable answer after four attempts counts as wrong on every field."""
+The ten key fields are invoice number, issue and due dates, supplier, tax number, IBAN, currency, subtotal, tax amount and total. They were chosen before any Gemini result was seen. Field scores exclude pairs where both values are absent. Lines require an exact normalized row match. Wrong means a transcription error or a planted issue, including warnings. Wrong reaching ready uses all wrong cases as denominator; clean reaching ready uses exact cases with no planted issues, to reveal the manual-review tradeoff. Detection and false alarm rates use positive and negative cases separately. Latency measures successful provider calls. Estimated cost uses published token prices, not a bill. Partial runs exclude missing responses. An unusable answer after four attempts counts as wrong on every field."""
     report = {
         "state": state,
         "description": intro,
