@@ -161,3 +161,13 @@ Migration 005 and bounded demo cleanup now separate housekeeping from invoice
 claims, preserve durable retry state, and batch exact storage removals. New
 fault-injection and chunk-cursor tests require CI verification; no hosted
 cleanup or private retention claim.
+
+Dec 27: [Verify 52111944007](https://github.com/Qasim00760/tasdeeq/actions/runs/52111944007)
+on c271344 passed migration 005, all seven demo tests (including cleanup
+partial-failure, retry isolation, and chunk progress), 133 Python, 15 frontend
+and eight browser tests (156 functional checks), both Windows jobs, recovery,
+cached evaluation, local OCR reports, secret scan and container. Only the Pillow
+audit remains failed. The source viewer now has independent preview loading/error
+and same-page retry state; a fresh signed ticket is used without resetting the
+invoice record, decision comment, selected field, zoom or rotation. New 375 px
+browser fault/recovery test awaits CI. No new approval or file access bypass.

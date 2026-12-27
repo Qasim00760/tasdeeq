@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -65,7 +65,8 @@ export default function Review({
     [field, select] = useState("invoice_number"),
     [tab, show] = useState("Fields");
   const [page, go] = useState(1),
-    [url, src] = useState(""),
+    [preview, setPreview] = useState<{ key: string; url?: string; error?: string }>(),
+    [previewAttempt, retryPreview] = useState(0),
     [zoom, scale] = useState(100),
     [angle, rotate] = useState(0);
   const [financeReview, reviewFinance] = useState(false);
@@ -74,6 +75,9 @@ export default function Review({
     [reason, note] = useState(""),
     [message, info] = useState("");
   const path = "/invoices/" + id;
+  const previewKey = path + ":" + page + ":" + previewAttempt;
+  const viewer = useRef<HTMLDivElement>(null);
+  const currentPreview = preview?.key === previewKey ? preview : undefined;
   const editable =
     user.role !== "approver" &&
     x &&
@@ -111,21 +115,34 @@ export default function Review({
   useEffect(() => {
     let live = true,
       object = "";
-    src("");
-    api(path + "/ticket?page=" + page)
-      .then((t) => api(t.path))
+    const controller = new AbortController();
+    // A ticket or image request that stalls must become retryable as well.
+    const timer = window.setTimeout(() => controller.abort(), 45000);
+    api(path + "/ticket?page=" + page, undefined, undefined, controller.signal)
+      .then((t) =>
+        live ? api(t.path, undefined, undefined, controller.signal) : undefined,
+      )
       .then((b) => {
-        if (live) {
-          object = URL.createObjectURL(b);
-          src(object);
-        }
+        if (!live) return;
+        if (!(b instanceof Blob)) throw Error("Unexpected preview response.");
+        object = URL.createObjectURL(b);
+        setPreview({ key: previewKey, url: object });
       })
-      .catch((e) => fail(String(e)));
+      .catch((e) => {
+        if (live)
+          setPreview({
+            key: previewKey,
+            error: controller.signal.aborted ? "Preview request timed out." : String(e),
+          });
+      })
+      .finally(() => clearTimeout(timer));
     return () => {
       live = false;
-      URL.revokeObjectURL(object);
+      controller.abort();
+      clearTimeout(timer);
+      if (object) URL.revokeObjectURL(object);
     };
-  }, [path, page]);
+  }, [path, page, previewKey]);
   const save = () =>
     x &&
     act(
@@ -281,11 +298,12 @@ export default function Review({
           </div>
           <div
             className="viewer"
+            ref={viewer}
             tabIndex={0}
             role="region"
             aria-label="Document viewer"
           >
-            {url ? (
+            {currentPreview?.url ? (
               <div
                 className="sheet"
                 style={{
@@ -293,7 +311,17 @@ export default function Review({
                   transform: "rotate(" + angle + "deg)",
                 }}
               >
-                <img src={url} alt={"Invoice page " + page} />
+                <img
+                  src={currentPreview.url}
+                  alt={"Invoice page " + page}
+                  onError={() =>
+                    setPreview((state) =>
+                      state?.key === previewKey
+                        ? { key: previewKey, error: "Preview image could not be displayed." }
+                        : state,
+                    )
+                  }
+                />
                 {box && (
                   <span
                     className="highlight"
@@ -306,8 +334,22 @@ export default function Review({
                   />
                 )}
               </div>
+            ) : currentPreview?.error ? (
+              <div role="alert" className="preview-error">
+                <strong>Source preview unavailable</strong>
+                <p>{currentPreview.error}</p>
+                <p>Retry or download the original before making a decision.</p>
+                <button
+                  onClick={() => {
+                    viewer.current?.focus();
+                    retryPreview((n) => n + 1);
+                  }}
+                >
+                  Retry preview
+                </button>
+              </div>
             ) : (
-              "Loading document…"
+              <span role="status">Loading document…</span>
             )}
           </div>
           <div className="source">

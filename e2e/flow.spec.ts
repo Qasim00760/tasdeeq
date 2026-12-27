@@ -326,3 +326,75 @@ test("expired public demo opens a fresh approver workspace on first click", asyn
   await expect(p.getByRole("button", { name: "Switch to Clerk", exact: true })).toBeVisible();
   expect(await p.evaluate(() => sessionStorage.getItem("workspace"))).not.toBe("expired-fixture-key");
 });
+
+test("approver can retry the same unavailable original without losing review context", async ({ page: p }) => {
+  await p.setViewportSize({ width: 375, height: 960 });
+  await p.goto("/");
+  await btn(p, "Enter as Approver").click();
+  await expect(p.getByRole("heading", { name: "Approvals", exact: true })).toBeVisible();
+
+  let previewRequests = 0, ticketRequests = 0, recordRequests = 0, decisions = 0;
+  p.on("request", (request) => {
+    const url = new URL(request.url());
+    if (/\/api\/v1\/invoices\/[^/]+\/ticket$/.test(url.pathname) && url.searchParams.get("page") === "1")
+      ticketRequests++;
+    if (/\/api\/v1\/invoices\/[^/]+$/.test(url.pathname) && request.method() === "GET")
+      recordRequests++;
+    if (url.pathname.endsWith("/decision")) decisions++;
+  });
+  // Let the ticket, invoice and ultimately the verified original routes run
+  // normally. Simulate two temporary source-rendering failures only.
+  await p.route("**/api/v1/files/**", async (route) => {
+    if (new URL(route.request().url()).searchParams.get("page") !== "1") {
+      await route.continue();
+      return;
+    }
+    previewRequests++;
+    if (previewRequests <= 2)
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ error: { message: "Original temporarily unavailable. Try again." } }),
+      });
+    else await route.continue();
+  });
+  await btn(p, "INV-205").focus();
+  await p.keyboard.press("Enter");
+  const viewer = p.getByRole("region", { name: "Document viewer" });
+  const unavailable = viewer.getByRole("alert");
+  const retry = viewer.getByRole("button", { name: "Retry preview" });
+  await expect(unavailable).toContainText("Source preview unavailable");
+  await expect(unavailable).toContainText("Original temporarily unavailable");
+  await expect(viewer.getByText("Loading document…")).toHaveCount(0);
+  await expect(viewer.getByRole("img")).toHaveCount(0);
+  await expect(p.locator(".badge")).toHaveText("Ready for approval");
+  const comment = p.getByLabel("Decision comment");
+  await comment.fill("Independent review notes retained");
+  await btn(p, "Zoom in").click();
+  await btn(p, "Rotate").click();
+  await p.getByLabel("Total", { exact: true }).focus();
+  await expect(p.locator(".source")).toContainText("Total");
+
+  await retry.focus();
+  await p.keyboard.press("Enter");
+  await expect(unavailable).toContainText("Source preview unavailable");
+  await expect.poll(() => previewRequests).toBe(2);
+  await expect(viewer.getByText("Loading document…")).toHaveCount(0);
+  await expect(comment).toHaveValue("Independent review notes retained");
+
+  await retry.focus();
+  await p.keyboard.press("Enter");
+  const image = viewer.getByRole("img", { name: "Invoice page 1" });
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect(unavailable).toHaveCount(0);
+  await expect(comment).toHaveValue("Independent review notes retained");
+  await expect(p.locator(".tools")).toContainText("125%");
+  await expect(p.locator(".sheet")).toHaveCSS("transform", "matrix(0, 1, -1, 0, 0)");
+  await expect(p.locator(".source")).toContainText("Total");
+  await expect(p.locator(".badge")).toHaveText("Ready for approval");
+  expect(ticketRequests).toBe(3);
+  expect(previewRequests).toBe(3);
+  expect(recordRequests).toBe(1);
+  expect(decisions).toBe(0);
+});

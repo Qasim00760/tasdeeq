@@ -87,6 +87,12 @@ svg {
   padding: 22px;
   overflow: auto;
 }
+.preview-error {
+  overflow-wrap: anywhere;
+}
+.preview-error p {
+  margin: 8px 0;
+}
 .sheet {
   position: relative;
   margin: auto;

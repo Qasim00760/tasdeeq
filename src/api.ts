@@ -3,10 +3,11 @@ export const base = (import.meta.env.VITE_API_URL || "") + "/api/v1";
 export const headers = () => ({
   Authorization: "Bearer " + sessionStorage.getItem("token"),
 });
-export async function api(path: string, data?: unknown, method?: string) {
+export async function api(path: string, data?: unknown, method?: string, signal?: AbortSignal) {
   const form = data instanceof FormData;
   const r = await fetch(base + path, {
     method: method ?? (data ? "POST" : "GET"),
+    signal,
     headers: {
       ...headers(),
       ...(form ? {} : { "Content-Type": "application/json" }),
