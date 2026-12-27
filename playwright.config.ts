@@ -4,13 +4,13 @@ export default defineConfig({
   workers: 1,
   timeout: 120000,
   use: {
-    baseURL: "http://127.0.0.1:5173",
+    baseURL: process.env.TASDEEQ_README_SERVERS === "1" ? "http://localhost:5173" : "http://127.0.0.1:5173",
     launchOptions: {
       executablePath: process.env.CHROMIUM_PATH || undefined,
       args: ["--disable-dev-shm-usage"],
     },
   },
-  webServer: [
+  webServer: process.env.TASDEEQ_README_SERVERS === "1" ? undefined : [
     {
       command: "python -m uvicorn app.main:app --no-access-log",
       url: "http://127.0.0.1:8000/api/v1/health",

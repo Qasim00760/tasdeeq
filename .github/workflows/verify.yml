@@ -76,3 +76,85 @@ jobs:
           docker exec tasdeeq-check tesseract --list-langs | grep -Fx ara
           docker exec tasdeeq-check tesseract --list-langs | grep -Fx eng
           docker exec tasdeeq-check python -c "from app.db import cfg; assert cfg.provider_for(demo=True)=='fake' and cfg.provider_for(demo=False)=='local' and not cfg.private_external_documents_approved"
+
+  windows-readme:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Prepare disposable native PostgreSQL
+        # The GitHub Windows image ships this local database; no hosted
+        # credentials or Docker. See actions/runner-images Windows2025-Readme.
+        shell: pwsh
+        run: |
+          # A fresh, loopback-only cluster in the disposable runner workspace
+          # avoids using the preinstalled service or any real database password.
+          $db = Join-Path $env:RUNNER_TEMP 'tasdeeq-postgres'
+          & "$env:PGBIN\initdb.exe" -D $db -U postgres --auth=trust --encoding=UTF8
+          if ($LASTEXITCODE -ne 0) { throw "Could not initialize database" }
+          & "$env:PGBIN\pg_ctl.exe" start -D $db -l "$db\server.log" -o "-h 127.0.0.1 -p 55432" -w
+          if ($LASTEXITCODE -ne 0) { throw "Could not start database" }
+          & "$env:PGBIN\createdb.exe" -h 127.0.0.1 -p 55432 -U postgres invoices
+          if ($LASTEXITCODE -ne 0) { throw "Could not create disposable database" }
+      - name: Install and configure exactly as Windows README local alternative
+        shell: pwsh
+        run: |
+          py -3.12 -m venv .venv
+          $env:Path = "$PWD\.venv\Scripts;$env:Path"
+          "$PWD\.venv\Scripts" >> $env:GITHUB_PATH
+          python -m pip install -r requirements-dev.txt
+          if ($LASTEXITCODE -ne 0) { throw "Python install failed" }
+          npm.cmd ci
+          if ($LASTEXITCODE -ne 0) { throw "npm install failed" }
+          Copy-Item .env.example .env
+          (Get-Content .env) -replace '^DATABASE_URL=.*$', 'DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:55432/invoices' -replace '^LOCAL_FILES=false$', 'LOCAL_FILES=true' | Set-Content -Encoding utf8 .env
+          git check-ignore .env
+          if ($LASTEXITCODE -ne 0) { throw ".env is not ignored" }
+          npx.cmd playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw "Chromium install failed" }
+      - name: Run README supervisor and browser workflow (no Docker)
+        shell: pwsh
+        env:
+          TASDEEQ_README_SERVERS: "1"
+        run: |
+          New-Item -ItemType Directory -Force .local | Out-Null
+          $api = Start-Process -FilePath python -ArgumentList '-m','app.serve' -PassThru -RedirectStandardOutput .local/api.log -RedirectStandardError .local/api-error.log
+          $web = $null
+          try {
+            $web = Start-Process -FilePath cmd.exe -ArgumentList '/d','/c','npm.cmd run dev' -PassThru -RedirectStandardOutput .local/vite.log -RedirectStandardError .local/vite-error.log
+            $ready = $false
+            for ($i = 0; $i -lt 60; $i++) {
+              if ($api.HasExited -or $web.HasExited) { throw "README process exited early" }
+              try {
+                $health = Invoke-RestMethod http://127.0.0.1:8000/api/v1/health -TimeoutSec 3
+                $page = Invoke-WebRequest http://localhost:5173 -TimeoutSec 3
+                if ($health.ok -and $page.StatusCode -eq 200 -and (Select-String -Path .local/api.log -Pattern 'Worker ready' -Quiet)) {
+                  $ready = $true
+                  break
+                }
+              } catch { Start-Sleep -Seconds 1 }
+              Start-Sleep -Seconds 1
+            }
+            if (-not $ready) { throw "README API, worker and web did not start" }
+            npm.cmd run e2e -- --grep "mixed upload, review by keyboard, approval, export and history"
+            if ($LASTEXITCODE -ne 0) { throw "README browser workflow failed" }
+          } finally {
+            Get-Content .local/api.log,.local/api-error.log,.local/vite.log,.local/vite-error.log -ErrorAction SilentlyContinue
+            if ($web -and -not $web.HasExited) { taskkill.exe /T /F /PID $web.Id | Out-Null }
+            if (-not $api.HasExited) { taskkill.exe /T /F /PID $api.Id | Out-Null }
+          }
+
+      - name: Stop disposable native PostgreSQL
+        if: always()
+        shell: pwsh
+        run: |
+          $db = Join-Path $env:RUNNER_TEMP 'tasdeeq-postgres'
+          if (Test-Path "$db/postmaster.pid") {
+            & "$env:PGBIN\pg_ctl.exe" stop -D $db -m fast -w
+          }
