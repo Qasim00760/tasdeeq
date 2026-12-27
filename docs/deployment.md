@@ -1,6 +1,6 @@
 # Deploy Tasdeeq as a free personal demo
 
-Use **Supabase → Render → Vercel**, in that order. Start from [main](https://github.com/Qasim00760/tasdeeq) after [Verify](https://github.com/Qasim00760/tasdeeq/actions/workflows/verify.yml) passes. No local Docker installation, paid worker, external queue, model key or manual seed import is required. Hosting exposes a public demo even though the repository stays private. Use fictional invoices only. Keep secrets in your password manager and Render. Never put them in Git, a browser build variable, a URL you share or a chat.
+Use **Supabase → Render → Vercel**, in that order. Start from [main](https://github.com/Qasim00760/tasdeeq) after [Verify](https://github.com/Qasim00760/tasdeeq/actions/workflows/verify.yml) passes. No local Docker installation, paid worker, external queue, model key or manual seed import is required. Hosting exposes a public fictional-data demo. Repository visibility is separate from workspace and document access. Use fictional invoices only. Keep secrets in your password manager and Render. Never put them in Git, a browser build variable, a URL you share or a chat.
 
 ### Limits checked on 21 December 2026
 
@@ -35,7 +35,7 @@ Review the price estimate before creating anything. Stop if a paid plan or add-o
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase server secret from step 1.3 |
 
 3. Click **Deploy Blueprint**. In **Blueprint → Settings** set **Auto Sync → No** if you want manual configuration changes only. The service's automatic Git deploys are already off. In **tasdeeq-api → Logs**, wait for **Worker ready** and **Application startup complete**. Startup runs `alembic upgrade head` before starting the API and worker. On failure, check the Session pooler credentials in **Environment** and redeploy. Never delete existing tables to retry a migration.
-4. Open the service's HTTPS URL with `/api/v1/health` appended. Expect `{"ok":true}`. Save just the HTTPS origin, without a slash or path, for Vercel. In **Supabase → SQL Editor → New query**, run `select version_num from public.alembic_version;`. Expect one row, `001`. Health verifies PostgreSQL connectivity. Private file access and the worker need the demo test below.
+4. Open the service's HTTPS URL with `/api/v1/health` appended. Expect `{"ok":true}`. Save just the HTTPS origin, without a slash or path, for Vercel. In **Supabase → SQL Editor → New query**, run `select version_num from public.alembic_version;`. Expect the migration head in the deployed revision (branch head `005`; verify the actual running release). Health verifies PostgreSQL connectivity. Private file access and the worker need the demo test below.
 5. For a named account, open [bootstrap_admin.sql](../scripts/bootstrap_admin.sql), click **Copy raw file** and paste it into another Supabase **SQL Editor → New query**. Replace only `REPLACE_WITH_USER_UUID` with the confirmed admin UID from step 1.5. Keep the single quotes. Click **Run**. Expect success. This creates **My workspace** and one admin membership. Repeating it for that user leaves the existing membership alone. Do this only for the first administrator.
 
 ### Render values supplied automatically
@@ -60,11 +60,11 @@ Review the price estimate before creating anything. Stop if a paid plan or add-o
 
 ## Optional server settings
 
-Leave these unset for the free demo. To enable them later use **Render → tasdeeq-api → Environment → Edit**, then **Save and deploy**. A Blueprint sync can reset values managed in render.yaml. Update the corresponding non-secret settings there if you switch modes permanently.
+Keep the recorded public demo separate from an explicitly configured private pilot. Public workspaces always use recorded examples. To enable them later use **Render → tasdeeq-api → Environment → Edit**, then **Save and deploy**. A Blueprint sync can reset values managed in render.yaml. Update the corresponding non-secret settings there if you switch modes permanently.
 
 | Name | Where the value comes from |
 |---|---|
-| `PRIVATE_PROVIDER` | Set to `gemini` on the backend only. Leave `PROVIDER=fake` so a rollback to an older release keeps the public demo offline from Gemini. |
+| `PRIVATE_PROVIDER` | Set `fake` for a recorded-only private workspace or `local` for the narrowly scoped private pilot; `gemini` without verified external-processing terms accepts only bundled fictional samples. Leave `PROVIDER=fake` so a rollback to an older release keeps the public demo offline from Gemini. |
 | `GEMINI_API_KEY` | [Google AI Studio → API keys](https://aistudio.google.com/apikey), for an authorized project. Check quota and data handling first. |
 | `GEMINI_MODEL` | Exact supported model ID from the chosen project's model list. Check availability before enabling private processing. |
 | `FALLBACK_URL` | Full HTTPS chat completions endpoint from your optional multimodal provider's documentation. |
@@ -75,3 +75,26 @@ Leave these unset for the free demo. To enable them later use **Render → tasde
 After deploying, sign in again as an admin and open **Settings → Test Gemini**. This sends only the bundled fictional PDF to Google, uses one request from the workspace allowance and checks for INV-201. A signed-in clerk can process uploads. Use fictional data and check the provider's data terms first. Public demo uploads use recorded results even on retries. To turn off live processing set `PRIVATE_PROVIDER=fake` and redeploy.
 
 If the site opens but requests fail, check both origins, wake Render through its health URL and verify Supabase is active. If demo creation fails, check the private bucket name, service key and Render logs. Do not share logs containing credentials. Back up database and private files before future migrations. The initial migration is forward-only.
+
+
+## Railway alternative (personal sample demo)
+
+If Render requires a card, a Railway GitHub service can instead build the same
+Dockerfile from the approved `main` branch. In the Railway project's service
+Variables tab supply the four Supabase server settings in section 2, plus
+`LOCAL_FILES=false`, `STORAGE_BUCKET=invoices`, `PROVIDER=fake`,
+`PRIVATE_PROVIDER=fake` for a recorded-only demo, and a stable random
+`FILE_SIGNING_SECRET`. Use its generated HTTPS networking domain as the Vercel
+`VITE_API_URL`; use the Vercel domain for Railway's `FRONTEND_URL`. Check health,
+worker startup, browser sample and current migration head as above.
+
+[Railway Free](https://docs.railway.com/pricing/free-plan) includes $5 of
+metered usage per billing cycle and does not require a card as of 27 December
+2026. Outbound database polling can prevent serverless sleep; the current
+worker polls every second when idle. Check **Usage** and service **Metrics** for
+actual cycle spend, reset and idle memory/CPU/network traffic; do not promise
+unlimited free operation. Vercel Hobby permits personal non-commercial use,
+not running customer financial workflows. No purchase or upgrade is required
+for a personal fictional-data demonstration. Plan for a compliant independently
+funded environment before customer use, and verify both database and original
+file recovery as described in [production readiness](production-readiness.md).

@@ -166,6 +166,9 @@ def overview(u: User = Depends(user)):
                 o=u.org,
             ).scalar(),
             "webhook": bool(
-                settings(c, u.org)["webhook"] and cfg.webhook_secret and not u.demo
+                settings(c, u.org)["webhook"]
+                and cfg.webhook_secret
+                and not u.demo
+                and not cfg.financial_mode(demo=u.demo)
             ),
         }

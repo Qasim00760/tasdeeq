@@ -16,8 +16,8 @@ from fastapi import (
 )
 
 from .db import User, audit, cfg, digest, engine, limit, row, rows, sql, user
-from .extract import inspect, render
-from .files import storage
+from .extract import inspect, known_sample, render
+from .files import SourceIntegrityError, storage, verified_storage
 
 router = APIRouter()
 SIGNING_KEY = cfg.file_signing_secret.encode() or secrets.token_bytes(32)
@@ -57,6 +57,25 @@ def upload(file: UploadFile, u: User = Depends(user)):
     u.require("clerk", "admin")
     limit("upload:" + u.org, 30)
     data = file.file.read(10 * 1024 * 1024 + 1)
+    if len(data) > 10 * 1024 * 1024:
+        raise HTTPException(422, "File exceeds 10 MB.")
+    mode = cfg.provider_for(demo=u.demo)
+    # Reject unknown recorded/demo bytes BEFORE invoking PDF/image parsers.
+    # Only authenticated approved private processing handles new documents.
+    if mode == "fake" and not known_sample(data):
+        raise HTTPException(
+            403, "Recorded mode accepts bundled fictional samples only."
+        )
+    if (
+        mode == "gemini"
+        and not cfg.private_external_documents_approved
+        and not known_sample(data)
+    ):
+        raise HTTPException(
+            403,
+            "Private Gemini is restricted to bundled fictional samples. "
+            "Configure local reading or authorized confidential-data processing.",
+        )
     try:
         mime, pages = inspect(data)
     except ValueError as e:
@@ -82,7 +101,7 @@ def upload(file: UploadFile, u: User = Depends(user)):
     return {"id": i, "status": "queued"}
 
 
-SELECT = """SELECT i.*, d.mime,d.name,d.pages,j.phase FROM invoices i JOIN documents d USING(organization_id,id)
+SELECT = """SELECT i.*, d.mime,d.name,d.pages,d.digest,j.phase FROM invoices i JOIN documents d USING(organization_id,id)
  LEFT JOIN jobs j ON j.invoice_id=i.id AND j.organization_id=i.organization_id AND j.kind='read'
  WHERE i.organization_id=:o"""
 
@@ -212,6 +231,15 @@ def ticket(
     }
 
 
+def verified_source(u, i, inv):
+    try:
+        return verified_storage(u.org, i, inv["digest"])
+    except SourceIntegrityError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(503, "Original invoice file is unavailable. Try again.") from exc
+
+
 @router.get("/files/{i}")
 def download(
     i: UUID,
@@ -229,8 +257,9 @@ def download(
     ):
         raise HTTPException(403, "File link expired or invalid.")
     with engine.begin() as c:
-        mime = invoice(c, u, i)["mime"]
-    data = storage("get", u.org, i)
+        inv = invoice(c, u, i)
+    mime = inv["mime"]
+    data = verified_source(u, i, inv)
     if page:
         f = io.BytesIO()
         render(data, mime, page).save(f, format="PNG")

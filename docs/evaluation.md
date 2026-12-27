@@ -4,7 +4,7 @@
 
 Gemini (gemini-3.5-flash-lite) is complete. 72 of 72 test responses are cached. The baseline reads English labels followed by a newline in the PDF text layer. It has no OCR or line parser. Results on synthetic documents may not generalize to real invoices.
 
-The ten key fields are invoice number, issue and due dates, supplier, tax number, IBAN, currency, subtotal, tax amount and total. They were chosen before any Gemini result was seen. Field scores exclude pairs where both values are absent. Lines require an exact normalized row match. Wrong means a transcription error or a planted issue, including warnings. Wrong reaching ready uses all wrong cases as denominator. Detection and false alarm rates use positive and negative cases separately. Latency measures successful provider calls. Estimated cost uses published token prices, not a bill. Partial runs exclude missing responses. An unusable answer after four attempts counts as wrong on every field.
+The ten key fields are invoice number, issue and due dates, supplier, tax number, IBAN, currency, subtotal, tax amount and total. They were chosen before any Gemini result was seen. Field scores exclude pairs where both values are absent. Lines require an exact normalized row match. Wrong means a transcription error or a planted issue, including warnings. Wrong reaching ready uses all wrong cases as denominator; clean reaching ready uses exact cases with no planted issues, to reveal the manual-review tradeoff. Detection and false alarm rates use positive and negative cases separately. Latency measures successful provider calls. Estimated cost uses published token prices, not a bill. Partial runs exclude missing responses. An unusable answer after four attempts counts as wrong on every field.
 
 ## Text-layer baseline
 
@@ -70,7 +70,8 @@ The ten key fields are invoice number, issue and due dates, supplier, tax number
 | Line recall | 84.7% (61/72) | 100.0% (24/24) | 54.2% (13/24) | 100.0% (24/24) | 87.7% (50/57) | 73.3% (11/15) |
 | Line F1 | 84.1% (122/145) | 100.0% (48/48) | 53.1% (26/49) | 100.0% (48/48) | 87.7% (100/114) | 71.0% (22/31) |
 | No extraction correction | 75.0% (54/72) | 100.0% (24/24) | 29.2% (7/24) | 95.8% (23/24) | 78.9% (45/57) | 60.0% (9/15) |
-| Wrong reaching ready | 35.6% (21/59) | 38.9% (7/18) | 30.4% (7/23) | 38.9% (7/18) | 30.4% (14/46) | 53.8% (7/13) |
+| Wrong reaching ready | 16.9% (10/59) | 27.8% (5/18) | 0.0% (0/23) | 27.8% (5/18) | 21.7% (10/46) | 0.0% (0/13) |
+| Clean reaching ready | 61.5% (8/13) | 83.3% (5/6) | 0.0% (0/1) | 50.0% (3/6) | 72.7% (8/11) | 0.0% (0/2) |
 | Detected · due | 100.0% (3/3) | 100.0% (1/1) | 100.0% (1/1) | 100.0% (1/1) | 100.0% (3/3) | N/A (0) |
 | False alarms · due | 0.0% (0/69) | 0.0% (0/23) | 0.0% (0/23) | 0.0% (0/23) | 0.0% (0/54) | 0.0% (0/15) |
 | Detected · duplicate | 83.3% (5/6) | 100.0% (2/2) | 50.0% (1/2) | 100.0% (2/2) | 100.0% (3/3) | 66.7% (2/3) |

@@ -65,3 +65,21 @@ def test_cors_only_configured_origin():
             assert response.headers["access-control-allow-origin"] == origin
         else:
             assert "access-control-allow-origin" not in response.headers
+
+
+def test_verified_storage_hash_and_missing(tmp_path, monkeypatch):
+    import pytest
+
+    from app.db import digest
+    from app.files import SourceIntegrityError, verified_storage
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cfg, "local_files", True)
+    org, invoice = uuid4(), uuid4()
+    with pytest.raises(SourceIntegrityError, match="missing"):
+        verified_storage(org, invoice, digest(b"correct"))
+    storage("put", org, invoice, b"correct")
+    assert verified_storage(org, invoice, digest(b"correct")) == b"correct"
+    storage("put", org, invoice, b"wrong")
+    with pytest.raises(SourceIntegrityError, match="recorded hash"):
+        verified_storage(org, invoice, digest(b"correct"))

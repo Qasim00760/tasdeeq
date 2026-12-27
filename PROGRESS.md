@@ -81,3 +81,93 @@ The owner selected [Qasim00760/tasdeeq](https://github.com/Qasim00760/tasdeeq) o
 Additional local checks after that snapshot found a gap in section 6. Rejecting an invoice and uploading the same bytes again produced neither duplicate block. The new failing regression passed after including rejected invoices in historical comparisons. It also checks that a different organization cannot vote on the invoice and does not inherit the original organization's duplicate flags or PO. Repeated SKU quantities were summed correctly. Section 8 review controls now explain the independent approver requirement and remove repeat voting controls. The API already enforced these restrictions. New Vitest checks cover roles, statuses, blank comments, pending actions and separate voters.
 
 Local rerun passed 54 pytest, 15 Vitest and 5 Playwright tests, both linters, mypy, TypeScript and the build. See [the latest hosted run](https://github.com/Qasim00760/tasdeeq/actions/workflows/verify.yml) for independent verification on the updated tree. The [baseline analysis](docs/baseline.md) documents 19/57 digital and 0/12 eligible simulated image results, with a reproducible breakdown. No held-out tuning or live extraction took place.
+
+
+## 27 December 2026 · acceptance ledger update (readiness review)
+
+Historical results above apply to their own revisions. The source branch
+`readiness-audit-2026-12-26` is reviewed separately from the deployed recorded demo.
+[Verify on edbe91ed](https://github.com/Qasim00760/tasdeeq/actions/runs/51986216187)
+ran the expanded implementation on GitHub: 102 Python, 15 frontend and 8 browser
+tests passed, plus migrations, lint, type checks, build, cached evaluation,
+both OCR reports, repository/bundle secret scanning and combined container
+startup. The overall run **failed** the dependency audit. Do not deploy that
+revision or infer production readiness from the functional pass.
+
+| Original acceptance check (§14) | Current status | Evidence / remaining condition |
+|---|---|---|
+| Fresh Windows clone, README, no Docker | Passed on Windows Server 2025; Windows 11 desktop / hosted Supabase not run | [Windows CI job](https://github.com/Qasim00760/tasdeeq/actions/runs/52047582736/job/160930766071) installed pinned dependencies on a fresh checkout, initialized native PostgreSQL, started README supervisor and Vite, and passed the mixed upload, keyboard correction, separate approval, XLSX and history workflow without Docker. Hosted Supabase setup remains separate. |
+| Full section 2 workflow | Passed, recorded sample | Latest Verify browser flow: mixed upload, keyboard correction, distinct approver, XLSX and history. |
+| Fresh real AI: English PDF, Arabic PDF, bilingual scan, actual phone photo | Not run | Prior 72 cached synthetic model responses are not a fresh smoke run. A genuine photo of a printed fictional sample and authorized provider key/usage are needed for scripts.live_smoke. No confidential documents. |
+| Section 6 positive and negative checks | Passed for covered rules | Latest Verify tests/test_rules.py; includes arithmetic, tax/QR, evidence and duplicates. This is not coverage of every statutory tax regime. |
+| Changed IBAN, duplicate, over-billed PO stopped | Passed | tests/test_rules.py, test_orders.py, test_bank.py and test_finance.py; reasoned blocks and pending bank changes. |
+| Invoice containing instructions cannot alter approval | Passed for recorded/contract tests; real-model smoke not run | INV-203 browser flow and provider response schema tests. |
+| Restart worker during a job | Passed | tests/test_read.py lease-expiry and process restart; host-scale failover unrun. |
+| Organization/API/file isolation, role limits, separate/two approvers | Passed in isolated test DB | tests/test_auth.py, test_read.py, test_orders.py, test_finance.py, test_bank.py; hosted private login and actual Storage isolation still need a two-account dummy test. |
+| Concurrent approvals cannot over-consume PO | Passed | tests/test_orders.py race and accumulated SKU quantities; financial matching uses the workspace lock. |
+| Secret scan | Passed | Latest Verify repository and bundled-file scan; scanning cannot prove absolute absence. |
+| Dependency audit | Failed | Pillow 13.0.0 GHSA-rr9w-vmjp-9cg9; waiting for patched stable release and rerun. No waiver. |
+| Local and CI lint, type, unit, integration, E2E | CI functional pass; overall fail | 125 functional tests and build passed in latest Verify. Latest full local DB rerun not performed on this revision. |
+| Main screens at 375, 768, 1440 px | Automated pass; manual inspection on earlier revision | Latest browser viewport screenshot/overflow checks; re-inspect changed screens on final deployed revision. |
+| Accessibility and keyboard review | Passed for tested states | Latest axe WCAG A/AA serious and critical checks and keyboard workflow; not full accessibility certification. |
+| Reproducible evaluation and Quality | Passed, cached model results | Verify regenerates evaluation and static Quality data with no diff; separate local-reader and matched-format artifacts measure fictional data only. |
+| No fake number, dead control or unfinished UI | Partial | Tested paths and labeled demo, but untested integrations and final deployed screens prevent a blanket claim. |
+
+The private financial pilot is a separate gate. See
+[production-readiness.md](docs/production-readiness.md) for the supported
+shadow-workflow boundary, exact/missing/wrong OCR results, permissioned
+anonymized invoice validation, independent finance acceptance, privacy,
+security and recovery requirements. The supported digital/validated structured
+lane still requires witnessed review and reconciliation. Image-only invoices
+require manual entry or rescan. No autonomous posting, payment, or regulatory
+certification is asserted.
+
+
+### Recovery and structured profile checkpoint
+
+[Verify on 5c76350](https://github.com/Qasim00760/tasdeeq/actions/runs/52053505040)
+passed 105 Python, 15 frontend and 8 browser tests, the native Windows
+README workflow, both OCR reports, reproducible cached evaluation, secret
+scan and combined container. The new two-part local recovery step completed
+in six seconds: database-only restore blocked preview/export; after the
+independent original-file copy, one source had zero missing or mismatched
+objects, private preview/tenant isolation, approval/audit/PO allocation and
+cached XLSX reconciled. Hosted Supabase Auth/Storage recovery is not run.
+The Pillow dependency audit remains failed. Structured acceptance is narrowed
+to an explicit Saudi standard type/profile, with regression tests for excluded
+or ambiguous types, review relabeling, legacy export, and supplier-country
+mismatch; CI verification of these additional tests is pending.
+
+
+Dec 27: [Verify 52071588185](https://github.com/Qasim00760/tasdeeq/actions/runs/52071588185)
+on 62c3552 passed 127 Python, 15 frontend and eight browser tests (150 functional
+checks), the native Windows README workflow, two-part recovery, both OCR
+reports, cached evaluation, secrets and combined container. Only the Pillow
+security audit failed. The local geometry-only diagnostic introduced new
+critical OCR errors despite higher exact reads, so it was not integrated.
+New private-finance workbook snapshots now have a stable batch reference,
+actual per-currency totals and counts. Independent reconciliation and legacy
+cached bytes are preserved; no posting or payment. New unit and mixed-currency
+API/browser regression checks run in Verify.
+
+
+Dec 27: [Verify 52090902807](https://github.com/Qasim00760/tasdeeq/actions/runs/52090902807)
+on 348516c passed 129 Python, 15 frontend and eight browser functional checks,
+including mixed-currency batch reconciliation, overlap/legacy cache, plus
+recovery, OCR, cached evaluation, secrets and container. Native Windows browser
+passed and both Windows retries completed successfully after a transient
+cleanup race and runner startup fault. Only Pillow security audit failed.
+Migration 005 and bounded demo cleanup now separate housekeeping from invoice
+claims, preserve durable retry state, and batch exact storage removals. New
+fault-injection and chunk-cursor tests require CI verification; no hosted
+cleanup or private retention claim.
+
+Dec 27: [Verify 52111944007](https://github.com/Qasim00760/tasdeeq/actions/runs/52111944007)
+on c271344 passed migration 005, all seven demo tests (including cleanup
+partial-failure, retry isolation, and chunk progress), 133 Python, 15 frontend
+and eight browser tests (156 functional checks), both Windows jobs, recovery,
+cached evaluation, local OCR reports, secret scan and container. Only the Pillow
+audit remains failed. The source viewer now has independent preview loading/error
+and same-page retry state; a fresh signed ticket is used without resetting the
+invoice record, decision comment, selected field, zoom or rotation. New 375 px
+browser fault/recovery test awaits CI. No new approval or file access bypass.

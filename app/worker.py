@@ -4,9 +4,19 @@ from decimal import Decimal
 from fastapi import HTTPException
 
 from .db import User, audit, cfg, engine, js, limit, row, sql
-from .extract import VERSION, Fake, Fallback, Gemini, Provider, estimate, observe
-from .files import storage
+from .extract import (
+    VERSION,
+    Fake,
+    Fallback,
+    Gemini,
+    Provider,
+    estimate,
+    known_sample,
+    observe,
+)
+from .files import SourceIntegrityError, verified_storage
 from .invoices import lock
+from .local_read import Local
 from .workflow import recheck
 
 
@@ -14,8 +24,10 @@ def claim():
     with engine.begin() as c:
         j = row(
             c,
-            """WITH next AS (SELECT organization_id,invoice_id,kind FROM jobs
-        WHERE available<=now() ORDER BY available FOR UPDATE SKIP LOCKED LIMIT 1)
+            """WITH next AS (SELECT j.organization_id,j.invoice_id,j.kind FROM jobs j
+        JOIN organizations o ON o.id=j.organization_id
+        WHERE j.available<=now() AND NOT o.deleting AND (o.expires_at IS NULL OR o.expires_at>now())
+        ORDER BY j.available FOR UPDATE OF j SKIP LOCKED LIMIT 1)
         UPDATE jobs j SET lease=gen_random_uuid(),attempts=attempts+1,phase=CASE WHEN j.kind='read' THEN 'reading' ELSE j.phase END,available=now()+interval '3 minutes'
         FROM next WHERE j.organization_id=next.organization_id AND j.invoice_id=next.invoice_id AND j.kind=next.kind RETURNING j.*""",
         )
@@ -61,9 +73,10 @@ def process(j):
     with engine.begin() as c:
         doc = row(
             c,
-            """SELECT d.mime, (o.expires_at IS NOT NULL OR o.demo_key IS NOT NULL) AS demo
+            """SELECT d.mime, d.digest, (o.expires_at IS NOT NULL OR o.demo_key IS NOT NULL) AS demo
             FROM documents d JOIN organizations o ON d.organization_id=o.id
-            WHERE d.organization_id=:o AND d.id=:i AND NOT o.deleting""",
+            WHERE d.organization_id=:o AND d.id=:i AND NOT o.deleting
+            AND (o.expires_at IS NULL OR o.expires_at>now())""",
             o=org,
             i=i,
         )
@@ -71,11 +84,14 @@ def process(j):
         return
     u = User(org, "system", "Worker", "system", demo=doc["demo"])
     attempt = j["attempts"]
+    mode = cfg.provider_for(demo=u.demo)
     p: Provider = (
         Fake()
-        if cfg.provider_for(demo=u.demo) == "fake"
+        if mode == "fake"
+        else Local()
+        if mode == "local"
         else Fallback()
-        if attempt >= 3 and cfg.fallback_url
+        if attempt >= 3 and cfg.fallback_url and not cfg.financial_mode(demo=u.demo)
         else Gemini()
     )
     start = time.monotonic()
@@ -84,13 +100,17 @@ def process(j):
     retry = False
     try:
         mime = doc["mime"]
-        data = storage("get", org, i)
-        if p.name != "fake":
+        data = verified_storage(org, i, doc["digest"])
+        if p.name in ("gemini", "fallback"):
+            if not cfg.private_external_documents_approved and not known_sample(data):
+                raise LookupError("Confidential-document permission is not configured.")
             limit("ai:" + org, cfg.daily_requests, 86400)
         reading, usage = p.read(data, mime)
         with engine.begin() as c:
             sql(c, "UPDATE jobs SET phase='checking' WHERE lease=:l", l=j["lease"])
         result = observe(reading, data, mime)
+    except SourceIntegrityError as e:
+        error = str(e)
     except HTTPException:
         error = "Daily AI request limit reached. Try again tomorrow."
     except LookupError as e:
@@ -108,7 +128,7 @@ def process(j):
         lock(c, org)
         if not row(c, "SELECT lease FROM jobs WHERE lease=:l FOR UPDATE", l=j["lease"]):
             return
-        cost = Decimal(0) if p.name == "fake" else estimate(p.model, usage)
+        cost = Decimal(0) if p.name in ("fake", "local") else estimate(p.model, usage)
         sql(
             c,
             """INSERT INTO ai_runs VALUES(:o,:i,now(),:p,:m,:v,cast(:t as jsonb),:ms,:cost,:outcome)""",
@@ -165,18 +185,29 @@ def tick():
     return bool(j)
 
 
+def work_cycle(sweep_due):
+    # Give the invoice queue a turn before each bounded housekeeping batch.
+    from .demo import cleanup
+
+    worked = tick()
+    cleaned = cleanup() if sweep_due else False
+    return worked, cleaned
+
+
 def run():
     print("Worker ready", flush=True)
-    from .demo import cleanup, prepare
+    from .demo import prepare
 
     sweep = spare = 0.0
     while True:
         try:
-            if time.monotonic() > sweep:
+            due = time.monotonic() > sweep
+            if due:
                 sweep = time.monotonic() + 60
-                while cleanup():
-                    pass
-            if tick():
+            worked, cleaned = work_cycle(due)
+            if cleaned:
+                sweep = time.monotonic() + 5
+            if worked:
                 continue
             # Refill demos only when no invoice is waiting. Back off if it fails.
             if time.monotonic() > spare:

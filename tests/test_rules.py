@@ -132,3 +132,42 @@ def test_review(team):
     assert dup["status"] == "needs_review"
     injected = clerk.get(upload(t, "instructions")).json()
     assert injected["status"] == "ready_for_approval" and not injected["approvals"]
+
+
+def test_duplicate_number_is_blocked_despite_changed_amount_or_currency():
+    for change in ({"total": "120"}, {"currency": "AED"}, {"total": None}):
+        found = check(
+            F,
+            [L],
+            supplier=S,
+            prior=[{"id": "previous", "digest": "old", "fields": {**F, **change}}],
+        )
+        assert any(i["code"] == "duplicate" and i["severity"] == "block" for i in found)
+    other = {**F, "supplier": "Different supplier"}
+    assert not check(
+        F, [L], supplier=S, prior=[{"id": "previous", "digest": "old", "fields": other}]
+    )
+
+
+def test_unverified_financial_evidence_requires_confirmation():
+    ev = {
+        "iban": {"state": "not independently checked", "source": F["iban"], "page": 1}
+    }
+    assert any(
+        x["code"] == "source_iban" and x["severity"] == "block"
+        for x in check(F, [L], supplier=S, ev=ev)
+    )
+    assert not check(F, [L], supplier=S, ev=ev, meta={"corrected": ["iban"]})
+
+
+def test_line_arithmetic_discrepancy_blocks_approval():
+    issues = check(F, [{**L, "unit_price": "45"}], supplier=S)
+    assert any(x["code"] == "line" and x["severity"] == "block" for x in issues)
+
+
+def test_existing_verified_evidence_with_mismatching_literal_blocks_recheck():
+    ev = {"total": {"state": "Verified", "source": "118", "page": 1}}
+    assert any(
+        x["code"] == "source_total" and x["severity"] == "block"
+        for x in check(F, [L], supplier=S, ev=ev)
+    )

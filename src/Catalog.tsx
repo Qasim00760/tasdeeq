@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { title } from "./Review";
+const iKey = (d: Entry) => [d.name, d.po, d.sku].join(":");
 type Entry = {
   name: string;
+  po?: string;
+  sku?: string;
   number: string;
   supplier: string;
   country: string;
@@ -30,7 +33,7 @@ export default function Catalog({
   return (
     <>
       <div className="row between">
-        <h1>{kind === "orders" ? "Purchase orders" : "Suppliers"}</h1>
+        <h1>{kind === "orders" ? "Purchase orders" : kind === "receipts" ? "Goods receipts" : "Suppliers"}</h1>
         <div className="row">
           <a className="btn" href={"/" + kind + ".csv"} download>
             CSV template
@@ -69,10 +72,10 @@ export default function Catalog({
           : !data.length
             ? "No records on this page."
             : data.map((d) => (
-                <details className="event" key={d.name || d.number}>
+                <details className="event" key={kind === "receipts" ? iKey(d) : d.name || d.number}>
                   <summary>
                     <bdi>{d.name || d.number}</bdi> ·{" "}
-                    {d.country || d.supplier + " · " + d.currency}
+                    {kind === "receipts" ? "Verified receipt record" : d.country || d.supplier + " · " + d.currency}
                   </summary>
                   {(d.lines || [d]).map((r, i) => (
                     <dl key={i} className="fields p-4">

@@ -127,7 +127,17 @@ def test_public_jobs_never_use_live_readers(monkeypatch, attempt):
     try:
         assert profile["provider"] == "fake"
         assert demo.post("/api/v1/settings/test-gemini").status_code == 403
-        for data, expected in [(sample(), "ready_for_approval"), (scan(), "failed")]:
+        # Public recorded mode rejects unknown bytes before storage or processing.
+        with monkeypatch.context() as parser:
+            parser.setattr(
+                "app.invoices.inspect",
+                lambda *args: pytest.fail("Untrusted public bytes parsed"),
+            )
+            blocked = demo.post("/api/v1/invoices", files={"file": scan()})
+            assert blocked.status_code == 403
+            malformed = demo.post("/api/v1/invoices", files={"file": b"%PDF-malformed"})
+            assert malformed.status_code == 403
+        for data, expected in [(sample(), "ready_for_approval")]:
             j = demo.post("/api/v1/invoices", files={"file": data}).json()["id"]
             with engine.begin() as c:
                 sql(

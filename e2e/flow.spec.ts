@@ -198,3 +198,203 @@ test("dashboard filters, review controls, catalog and sign out", async ({
   await btn(p, "Sign out").click();
   await expect(btn(p, "Enter as Clerk")).toBeVisible();
 });
+
+test("private structured invoice, receipt hold, full review and independent export", async ({ page: p }) => {
+  const setup = JSON.parse(execFileSync("python", ["-m", "tests.browser_finance"], { encoding: "utf8" }));
+  try {
+    await p.goto("/");
+    await p.evaluate((token) => sessionStorage.setItem("token", token), setup.admin);
+    await p.reload();
+    await expect(p.getByText(/Financial pilot/)).toBeVisible();
+    await p.locator("input[type=file]").setInputFiles(setup.file);
+    await expect(p.locator("tr").filter({ hasText: "TEST-001" })).toContainText("Needs review", { timeout: 30000 });
+    await btn(p, "TEST-001").click();
+    await expect(p.getByText(/exceeds received, uninvoiced quantity/)).toBeVisible();
+    await p.getByLabel(/I checked the full original invoice/).check();
+    await btn(p, "Save & recheck").click();
+    await expect(p.getByText(/Saved · Needs review/)).toBeVisible();
+    await nav(p, "Goods receipts");
+    await p.locator("input[type=file]").setInputFiles({
+      name:"receipts.csv", mimeType:"text/csv",
+      buffer:Buffer.from("reference,po,sku,received_on,quantity\nGRN-UI-001,PO-82,BX1,2026-03-09,2")
+    });
+    await expect(p.getByText("1 rows imported")).toBeVisible();
+    await nav(p, "Invoices");
+    await btn(p, "TEST-001").click();
+    await p.getByLabel(/I checked the full original invoice/).check();
+    await btn(p, "Save & recheck").click();
+    await expect(p.locator(".badge")).toHaveText("Ready for approval");
+    await p.evaluate((token) => sessionStorage.setItem("token", token), setup.approver);
+    await p.reload();
+    await btn(p, "TEST-001").click();
+    await p.getByLabel("Decision comment").fill("Synthetic independent approval test");
+    await btn(p, "Approve").click();
+    await expect(p.locator(".badge")).toHaveText("Approved");
+    await nav(p, "Invoices");
+    await p.getByLabel("Select TEST-001").check();
+    const file = p.waitForEvent("download");
+    await btn(p, "Export selected").click();
+    expect((await file).suggestedFilename()).toMatch(/^invoices-[a-f0-9]{24}\.xlsx$/);
+    await expect(p.locator("tr").filter({ hasText: "TEST-001" })).toContainText("Exported");
+    await nav(p, "Bank changes");
+    await expect(p.getByRole("heading", {name:"Supplier bank changes"})).toBeVisible();
+  } finally {
+    execFileSync("python", ["-m", "tests.browser_finance", "cleanup", setup.org]);
+  }
+});
+
+test("private Arabic raster scan, manual lines, receipt match and reconciled XLSX", async ({ page: p }) => {
+  const setup = JSON.parse(execFileSync("python", ["-m", "tests.browser_finance", "scan"], { encoding: "utf8" }));
+  try {
+    await p.goto("/");
+    await p.evaluate((token) => sessionStorage.setItem("token", token), setup.admin);
+    await p.reload();
+    await expect(p.getByText(/Financial pilot/)).toBeVisible();
+    await p.locator("input[type=file]").setInputFiles(setup.file);
+    await expect(p.locator("tbody tr")).toHaveCount(1);
+    await expect(p.locator("tbody tr").first()).toContainText("Needs review", { timeout: 60000 });
+    await p.locator("tbody tr button.link").click();
+    await expect(p.locator(".sheet img")).toBeVisible();
+    const fields = {
+      "Invoice number": "SCAN-901", "Issue date": "2026-03-10",
+      "Supplier": "Wadi Paper", "Tax number": "300000000000003",
+      "PO number": "PO-82", "Currency": "SAR", "Type": "invoice",
+      "Subtotal": "1200", "Tax rate": "15", "Tax amount": "180", "Total": "1380",
+      "Tax mode": "exclusive", "Due date": "", "Issue time": "",
+      "Original invoice": "", "Supplier ar": "", "Address": "", "IBAN": "",
+      "Buyer": "", "Buyer tax number": "", "Discount": "", "Shipping": "",
+      "Amount due": "", "Language": "bilingual",
+    };
+    // All values come from the fictional printed source, not OCR guesses.
+    for (const [label, value] of Object.entries(fields)) {
+      await p.getByLabel(label, { exact: true }).fill(value);
+    }
+    await btn(p, "Lines").click();
+    await expect(p.locator("legend")).toHaveCount(0);
+    await btn(p, "Add line").click();
+    const line = {
+      "Description": "صناديق أرشيف", "SKU": "BX1", "Quantity": "2",
+      "Unit price": "600", "Line total": "1200", "Tax rate": "15",
+    };
+    for (const [label, value] of Object.entries(line)) {
+      await p.getByLabel(label, { exact: true }).fill(value);
+    }
+    await p.getByLabel(/I checked the full original invoice/).check();
+    await btn(p, "Save & recheck").click();
+    await expect(p.locator(".badge")).toHaveText("Needs review");
+    await expect(p.getByText(/Saved · Needs review/)).toBeVisible();
+    await btn(p, "Fields").click();
+    await expect(p.getByText(/exceeds received, uninvoiced quantity/)).toBeVisible();
+    await nav(p, "Goods receipts");
+    await p.locator("input[type=file]").setInputFiles({
+      name: "scan-receipts.csv", mimeType: "text/csv",
+      buffer: Buffer.from("reference,po,sku,received_on,quantity\nGRN-SCAN-901,PO-82,BX1,2026-03-09,2"),
+    });
+    await expect(p.getByText("1 rows imported")).toBeVisible();
+    await nav(p, "Invoices");
+    await btn(p, "SCAN-901").click();
+    await p.getByLabel(/I checked the full original invoice/).check();
+    await btn(p, "Save & recheck").click();
+    await expect(p.locator(".badge")).toHaveText("Ready for approval");
+    await p.evaluate((token) => sessionStorage.setItem("token", token), setup.approver);
+    await p.reload();
+    await btn(p, "SCAN-901").click();
+    await p.getByLabel("Decision comment").fill("Fictional independent source review");
+    await btn(p, "Approve").click();
+    await expect(p.locator(".badge")).toHaveText("Approved");
+    await nav(p, "Invoices");
+    await p.getByLabel("Select SCAN-901").check();
+    const file = p.waitForEvent("download");
+    await btn(p, "Export selected").click();
+    const download = await file;
+    expect(download.suggestedFilename()).toMatch(/^invoices-[a-f0-9]{24}\.xlsx$/);
+    const path = await download.path();
+    expect(path).not.toBeNull();
+    execFileSync("python", ["-m", "tests.browser_finance", "verify-export", path!, download.suggestedFilename()]);
+    await expect(p.locator("tbody tr")).toContainText("Exported");
+  } finally {
+    execFileSync("python", ["-m", "tests.browser_finance", "cleanup", setup.org]);
+  }
+});
+
+test("expired public demo opens a fresh approver workspace on first click", async ({ page: p }) => {
+  await p.goto("/");
+  await p.evaluate(() => sessionStorage.setItem("workspace", "expired-fixture-key"));
+  await btn(p, "Enter as Approver").click();
+  await expect(p.getByText("Your previous sample workspace expired. A fresh demo is open.")).toBeVisible();
+  await expect(p.getByRole("heading", { name: "Approvals", exact: true })).toBeVisible();
+  await expect(p.getByRole("button", { name: "Switch to Clerk", exact: true })).toBeVisible();
+  expect(await p.evaluate(() => sessionStorage.getItem("workspace"))).not.toBe("expired-fixture-key");
+});
+
+test("approver can retry the same unavailable original without losing review context", async ({ page: p }) => {
+  await p.setViewportSize({ width: 375, height: 960 });
+  await p.goto("/");
+  await btn(p, "Enter as Approver").click();
+  await expect(p.getByRole("heading", { name: "Approvals", exact: true })).toBeVisible();
+
+  let previewRequests = 0, ticketRequests = 0, recordRequests = 0, decisions = 0;
+  p.on("request", (request) => {
+    const url = new URL(request.url());
+    if (/\/api\/v1\/invoices\/[^/]+\/ticket$/.test(url.pathname) && url.searchParams.get("page") === "1")
+      ticketRequests++;
+    if (/\/api\/v1\/invoices\/[^/]+$/.test(url.pathname) && request.method() === "GET")
+      recordRequests++;
+    if (url.pathname.endsWith("/decision")) decisions++;
+  });
+  // Let the ticket, invoice and ultimately the verified original routes run
+  // normally. Simulate two temporary source-rendering failures only.
+  await p.route("**/api/v1/files/**", async (route) => {
+    if (new URL(route.request().url()).searchParams.get("page") !== "1") {
+      await route.continue();
+      return;
+    }
+    previewRequests++;
+    if (previewRequests <= 2)
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ error: { message: "Original temporarily unavailable. Try again." } }),
+      });
+    else await route.continue();
+  });
+  await btn(p, "INV-205").focus();
+  await p.keyboard.press("Enter");
+  const viewer = p.getByRole("region", { name: "Document viewer" });
+  const unavailable = viewer.getByRole("alert");
+  const retry = viewer.getByRole("button", { name: "Retry preview" });
+  await expect(unavailable).toContainText("Source preview unavailable");
+  await expect(unavailable).toContainText("Original temporarily unavailable");
+  await expect(viewer.getByText("Loading document…")).toHaveCount(0);
+  await expect(viewer.getByRole("img")).toHaveCount(0);
+  await expect(p.locator(".badge")).toHaveText("Ready for approval");
+  const comment = p.getByLabel("Decision comment");
+  await comment.fill("Independent review notes retained");
+  await btn(p, "Zoom in").click();
+  await btn(p, "Rotate").click();
+  await p.getByLabel("Total", { exact: true }).focus();
+  await expect(p.locator(".source")).toContainText("Total");
+
+  await retry.focus();
+  await p.keyboard.press("Enter");
+  await expect(unavailable).toContainText("Source preview unavailable");
+  await expect.poll(() => previewRequests).toBe(2);
+  await expect(viewer.getByText("Loading document…")).toHaveCount(0);
+  await expect(comment).toHaveValue("Independent review notes retained");
+
+  await retry.focus();
+  await p.keyboard.press("Enter");
+  const image = viewer.getByRole("img", { name: "Invoice page 1" });
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect(unavailable).toHaveCount(0);
+  await expect(comment).toHaveValue("Independent review notes retained");
+  await expect(p.locator(".tools")).toContainText("125%");
+  await expect(p.locator(".sheet")).toHaveCSS("transform", "matrix(0, 1, -1, 0, 0, 0)");
+  await expect(p.locator(".source")).toContainText("Total");
+  await expect(p.locator(".badge")).toHaveText("Ready for approval");
+  expect(ticketRequests).toBe(3);
+  expect(previewRequests).toBe(3);
+  expect(recordRequests).toBe(1);
+  expect(decisions).toBe(0);
+});

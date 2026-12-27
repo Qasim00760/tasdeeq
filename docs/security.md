@@ -19,3 +19,9 @@ Only admins configure a public HTTPS receiver. DNS results are checked before ea
 Use a disposable empty test database. Run the commands in README. Contract tests use simulated HTTP responses and include invalid data. Webhook tests simulate a 503 then 204 and verify signature and duplicate suppression. They do not contact an external receiver. File isolation tests use the private local adapter. A separate hosted smoke check should open two unrelated workspaces, confirm a 404 for cross-workspace invoice and ticket requests, a 403 for a copied link with the other token, and verify that a public bucket URL cannot download the file.
 
 The release scan checks all reachable Git file blobs and build assets for credential patterns and uses detect-secrets on text. Npm SHA-512 integrity metadata is recognized and minified statements separated for keyword scanning. This detects known patterns, not every possible secret. Rotate any exposed credential at the issuer and investigate before release.
+
+## Private financial pilot hardening
+
+The Docker service and Render manifest now default private workspaces to local OCR, while public samples always use the recorded provider. Any hosted override must be checked before a real pilot. Public/recorded uploads and unapproved external-provider uploads reject non-sample bytes before parsing PDF or image structures, limiting the unauthenticated sample surface. Authenticated local uploads still need appropriate document isolation, file scanning, access restrictions and resource monitoring; local extraction is not an antivirus.
+
+Private pilot amounts are bounded to cent precision in the supported currencies; unit prices and quantities permit up to six decimal places and bounded magnitudes. Larger or higher-precision documents remain held for separate reconciliation. XLSX exports use exact text for numeric values exceeding Excel's 15-digit precision limit instead of silently rounding.

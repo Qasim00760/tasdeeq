@@ -19,8 +19,10 @@ class Config(BaseSettings):
     supabase_service_role_key: str = ""
     storage_bucket: str = "invoices"
     local_files: bool = False
-    provider: Literal["fake", "gemini"] = "fake"
-    private_provider: Literal["fake", "gemini"] | None = None
+    provider: Literal["fake", "gemini", "local"] = "fake"
+    private_provider: Literal["fake", "gemini", "local"] | None = None
+    # Explicit deployment consent after applicable data-processing terms are verified.
+    private_external_documents_approved: bool = False
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
     fallback_url: str = ""
@@ -30,9 +32,16 @@ class Config(BaseSettings):
     file_signing_secret: str = ""
     daily_requests: int = 40
 
-    def provider_for(self, *, demo: bool) -> Literal["fake", "gemini"]:
+    def provider_for(self, *, demo: bool) -> Literal["fake", "gemini", "local"]:
         # An older release ignores PRIVATE_PROVIDER, so PROVIDER can stay fake.
         return "fake" if demo else self.private_provider or self.provider
+
+    def financial_mode(self, *, demo: bool) -> bool:
+        provider = self.provider_for(demo=demo)
+        return not demo and (
+            provider == "local"
+            or (provider == "gemini" and self.private_external_documents_approved)
+        )
 
 
 def database_connection(config: Config) -> URL:

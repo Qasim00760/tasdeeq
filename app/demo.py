@@ -3,12 +3,12 @@ from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from .db import User, audit, digest, engine, limit, row, rows, session, sql
 from .extract import Fake, observe
-from .files import storage
+from .files import delete_objects, storage
 from .invoices import enqueue
 
 router = APIRouter()
@@ -136,40 +136,109 @@ def claim_spare(c, h):
 @router.post("/demo")
 def demo(body: Entry, request: Request):
     limit("demo:" + str(request.client.host if request.client else "guest"), 30)
-    secret = body.workspace or secrets.token_urlsafe(32)
-    h = digest(secret.encode())
     with engine.begin() as c:
-        if body.workspace:
+        org = None
+        secret = body.workspace
+        if secret:
             org = sql(
                 c,
                 "SELECT id FROM organizations WHERE demo_key=:h AND expires_at>now() AND NOT deleting",
-                h=h,
+                h=digest(secret.encode()),
             ).scalar()
-            if not org:
-                raise HTTPException(401, "Sample workspace expired. Start a new demo.")
-        elif not (org := claim_spare(c, h)):
-            org = sql(
-                c,
-                "INSERT INTO organizations(name,expires_at,demo_key) VALUES('Sample workspace',now()+interval '1 hour',:h) RETURNING id",
-                h=h,
-            ).scalar_one()
-            seed(c, str(org))
-        return {**session(c, org, "sample-" + body.role), "workspace": secret}
+        renewed = bool(secret and not org)
+        if not org:
+            # A returning demo visitor may still hold the expired workspace key.
+            # Allocate a new isolated workspace with a fresh server-generated key.
+            # Never reuse an expired, forged, or client-chosen key to create one.
+            secret = secrets.token_urlsafe(32)
+            h = digest(secret.encode())
+            if not (org := claim_spare(c, h)):
+                org = sql(
+                    c,
+                    "INSERT INTO organizations(name,expires_at,demo_key) VALUES('Sample workspace',now()+interval '1 hour',:h) RETURNING id",
+                    h=h,
+                ).scalar_one()
+                seed(c, str(org))
+        return {
+            **session(c, org, "sample-" + body.role),
+            "workspace": secret,
+            "renewed": renewed,
+        }
+
+
+CLEANUP_CHUNK = 1000
 
 
 def cleanup():
+    """Claim one expired workspace/one storage batch, then release DB locks."""
     with engine.begin() as c:
         sql(c, "DELETE FROM sessions WHERE expires_at<now()")
         sql(c, "DELETE FROM rate_limits WHERE expires_at<now()")
-        r = row(
+        claimed = row(
             c,
-            "SELECT id FROM organizations WHERE expires_at<now() ORDER BY expires_at LIMIT 1 FOR UPDATE SKIP LOCKED",
+            """WITH next AS (
+                SELECT id FROM organizations WHERE expires_at<now()
+                AND (cleanup_after IS NULL OR cleanup_after<=now())
+                ORDER BY expires_at LIMIT 1 FOR UPDATE SKIP LOCKED
+            )
+            UPDATE organizations o SET deleting=true,
+                cleanup_lease=gen_random_uuid(),cleanup_attempts=cleanup_attempts+1,
+                cleanup_after=now()+interval '2 minutes'
+            FROM next WHERE o.id=next.id
+            RETURNING o.id,o.cleanup_lease,o.cleanup_attempts,o.cleanup_cursor""",
         )
-        if not r:
+        if not claimed:
             return False
-        org = r["id"]
-        sql(c, "UPDATE organizations SET deleting=true WHERE id=:o", o=org)
-        for doc in rows(c, "SELECT id FROM documents WHERE organization_id=:o", o=org):
-            storage("delete", org, doc["id"])
-        sql(c, "DELETE FROM organizations WHERE id=:o AND expires_at<now()", o=org)
+        org, lease = claimed["id"], claimed["cleanup_lease"]
+        ids = [
+            doc["id"]
+            for doc in rows(
+                c,
+                """SELECT id FROM documents WHERE organization_id=:o
+                AND (cast(:cursor as uuid) IS NULL OR id>cast(:cursor as uuid))
+                ORDER BY id LIMIT :n""",
+                o=org,
+                cursor=claimed["cleanup_cursor"],
+                n=CLEANUP_CHUNK,
+            )
+        ]
+    try:
+        # Inaccessibility and lease are already committed. No open DB transaction
+        # during a slow Storage request, and retries may repeat removed keys.
+        delete_objects(org, ids)
+    except Exception as exc:
+        delay = min(900, 60 * 2 ** min(claimed["cleanup_attempts"] - 1, 4))
+        with engine.begin() as c:
+            sql(
+                c,
+                """UPDATE organizations SET cleanup_lease=null,
+                cleanup_after=now()+:delay*interval '1 second'
+                WHERE id=:o AND cleanup_lease=:lease AND deleting""",
+                o=org,
+                lease=lease,
+                delay=delay,
+            )
+        print("Demo cleanup retry", type(exc).__name__, flush=True)
         return True
+
+    with engine.begin() as c:
+        if len(ids) < CLEANUP_CHUNK:
+            sql(
+                c,
+                """DELETE FROM organizations WHERE id=:o AND expires_at<now()
+                AND cleanup_lease=:lease AND deleting""",
+                o=org,
+                lease=lease,
+            )
+        else:
+            # Preserve rows and continue in a later bounded operation.
+            sql(
+                c,
+                """UPDATE organizations SET cleanup_cursor=:cursor,cleanup_after=now(),
+                cleanup_lease=null,cleanup_attempts=0 WHERE id=:o AND cleanup_lease=:lease
+                AND deleting""",
+                o=org,
+                lease=lease,
+                cursor=ids[-1],
+            )
+    return True

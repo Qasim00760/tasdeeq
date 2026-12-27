@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, SecretStr
 from starlette.exceptions import HTTPException as WebError
 
-from . import admin, demo, exports, invoices, orders, workflow
+from . import admin, bank, demo, exports, invoices, orders, workflow
 from .db import User, cfg, digest, engine, limit, rows, session, sql, user
 
 app = FastAPI(title="Invoice processing", version="1.0")
@@ -15,6 +15,7 @@ app.add_middleware(
     allow_origins=[cfg.frontend_url],
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
+    expose_headers=["Content-Disposition"],
 )
 api = APIRouter(prefix="/api/v1")
 
@@ -110,7 +111,11 @@ def logout(authorization: str = Header("")):
 
 @api.get("/me")
 def me(u: User = Depends(user)):
-    return {"user": u, "provider": cfg.provider_for(demo=u.demo)}
+    return {
+        "user": u,
+        "provider": cfg.provider_for(demo=u.demo),
+        "financial_mode": cfg.financial_mode(demo=u.demo),
+    }
 
 
 @api.get("/health")
@@ -123,6 +128,7 @@ api.include_router(invoices.router)
 api.include_router(workflow.router)
 api.include_router(orders.router)
 api.include_router(admin.router)
+api.include_router(bank.router)
 api.include_router(exports.router)
 api.include_router(demo.router)
 app.include_router(api)
