@@ -60,8 +60,64 @@ def ubl(data):
     currency = one(root, "b:DocumentCurrencyCode")
     party = "a:AccountingSupplierParty/a:Party/"
     money = "a:LegalMonetaryTotal/"
+
+    # ZATCA uses the same Invoice root for invoices, notes and prepayments.
+    # Count actual elements, even empty duplicates; a type cannot be guessed
+    # from the root, the displayed label or the settlement currency.
+    def strict_code(path):
+        nodes = root.findall(path, NS)
+        if len(nodes) != 1 or len(nodes[0]) or not nodes[0].text:
+            return None, None
+        text = nodes[0].text.strip()
+        return (text, nodes[0]) if text and len(text) <= 100 else (None, None)
+
+    code, type_node = strict_code("b:InvoiceTypeCode")
+    subtype = type_node.get("name") if type_node is not None else None
+    profile, _ = strict_code("b:ProfileID")
+    country, _ = strict_code(party + "a:PostalAddress/a:Country/b:IdentificationCode")
+    document_type = {
+        "code": code,
+        "subtype": subtype if subtype and len(subtype) <= 100 else None,
+        "profile": profile,
+        "supplier_country": country,
+    }
+    if code is None:
+        warnings.append("Exactly one explicit XML InvoiceTypeCode is required.")
+    elif code != "388":
+        warnings.append("XML invoice type is outside the standard tax-invoice pilot.")
+    elif subtype != "0100000":
+        warnings.append(
+            "XML invoice subtype must be standard with no special transaction flags."
+        )
+    if profile != "reporting:1.0" or country != "SA":
+        warnings.append(
+            "Only the explicitly identified Saudi standard XML profile is supported."
+        )
+    prepaid = root.findall(money + "b:PrepaidAmount", NS)
+    if (
+        any(
+            norm("amount_due", n.text) is None
+            or Decimal(norm("amount_due", n.text)) != 0
+            for n in prepaid
+        )
+        or len(prepaid) > 1
+        or any(
+            (n.text or "").strip() == "386"
+            for n in root.findall(
+                "a:InvoiceLine/a:DocumentReference/b:DocumentTypeCode", NS
+            )
+        )
+    ):
+        warnings.append(
+            "XML prepayment adjustment requires a separate reconciliation workflow."
+        )
     mapped = {
-        "type": "invoice",
+        "type": {
+            "388": "invoice",
+            "381": "credit_note",
+            "383": "other",
+            "386": "other",
+        }.get(code),
         "invoice_number": one(root, "b:ID"),
         "issue_date": one(root, "b:IssueDate"),
         "issue_time": one(root, "b:IssueTime"),
@@ -126,7 +182,12 @@ def ubl(data):
     # UBL LineExtensionAmount is net of line VAT; local financial arithmetic
     # still verifies the header total, tax and any supported conditions.
     fields["tax_mode"] = "exclusive"
-    return {"fields": fields, "lines": lines, "warnings": sorted(set(warnings))}
+    return {
+        "fields": fields,
+        "lines": lines,
+        "warnings": sorted(set(warnings)),
+        "document_type": document_type,
+    }
 
 
 def attachment(doc):

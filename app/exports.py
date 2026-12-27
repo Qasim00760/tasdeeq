@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from .bank import current_bank_ok
 from .db import User, audit, cfg, digest, engine, js, row, sql, user
 from .extract import HEAD, LINE, NUM
+from .finance import structured_profile_ok
 from .invoices import detail, lock, verified_source
 from .workflow import settings
 
@@ -161,6 +162,19 @@ def export(body: Batch, u: User = Depends(user)):
                         "Invoice needs financial-mode verification and independent approval before export.",
                     )
                 verified_source(u, i, inv)
+                embedded = inv["detail"].get("embedded_ubl")
+                if embedded:
+                    supplier = row(
+                        c,
+                        "SELECT country FROM suppliers WHERE organization_id=:o AND name=:n",
+                        o=u.org,
+                        n=inv["fields"].get("supplier"),
+                    )
+                    if not structured_profile_ok(embedded, supplier):
+                        raise HTTPException(
+                            409,
+                            "Structured invoice type or profile needs verified reprocessing before export.",
+                        )
                 if not current_bank_ok(c, u.org, inv["fields"]):
                     raise HTTPException(
                         409,

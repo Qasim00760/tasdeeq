@@ -19,6 +19,28 @@ def iban_valid(value):
     return int(number) % 97 == 1
 
 
+def structured_profile_ok(embedded, supplier):
+    # Legacy candidates without explicit type evidence must be reread rather
+    # than inheriting approval eligibility. Jurisdiction comes from the
+    # source and verified supplier master, not the settlement currency.
+    if not embedded:
+        return True
+    return (
+        bool(supplier)
+        and supplier.get("country") == "SA"
+        and embedded.get("document_type")
+        == {
+            "code": "388",
+            "subtype": "0100000",
+            "profile": "reporting:1.0",
+            "supplier_country": "SA",
+        }
+        and embedded.get("fields", {}).get("type") == "invoice"
+        and not embedded.get("warnings")
+        and not embedded.get("visual_conflicts")
+    )
+
+
 def financial_checks(f, lines, supplier, prior, meta, issues):
     def hold(code, msg, **facts):
         issues.append(
@@ -221,10 +243,10 @@ def financial_checks(f, lines, supplier, prior, meta, issues):
             )
     embedded = meta.get("embedded_ubl")
     if embedded:
-        if embedded.get("warnings") or embedded.get("visual_conflicts"):
+        if not structured_profile_ok(embedded, supplier):
             hold(
                 "finance_xml_source",
-                "Embedded XML is incomplete, unsupported or conflicts with the visible invoice. Request a corrected source document.",
+                "Embedded XML is incomplete, unsupported, not a verified supplier-country profile, or conflicts with the visible invoice. Request a corrected source document.",
                 warnings=embedded.get("warnings"),
                 conflicts=embedded.get("visual_conflicts"),
             )
@@ -241,6 +263,7 @@ def financial_checks(f, lines, supplier, prior, meta, issues):
         differences = [
             k
             for k in (
+                "type",
                 "invoice_number",
                 "issue_date",
                 "currency",

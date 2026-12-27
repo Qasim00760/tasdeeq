@@ -121,3 +121,19 @@ security and recovery requirements. The supported digital/validated structured
 lane still requires witnessed review and reconciliation. Image-only invoices
 require manual entry or rescan. No autonomous posting, payment, or regulatory
 certification is asserted.
+
+
+### Recovery and structured profile checkpoint
+
+[Verify on 5c76350](https://github.com/Qasim00760/tasdeeq/actions/runs/52053505040)
+passed 105 Python, 15 frontend and 8 browser tests, the native Windows
+README workflow, both OCR reports, reproducible cached evaluation, secret
+scan and combined container. The new two-part local recovery step completed
+in six seconds: database-only restore blocked preview/export; after the
+independent original-file copy, one source had zero missing or mismatched
+objects, private preview/tenant isolation, approval/audit/PO allocation and
+cached XLSX reconciled. Hosted Supabase Auth/Storage recovery is not run.
+The Pillow dependency audit remains failed. Structured acceptance is narrowed
+to an explicit Saudi standard type/profile, with regression tests for excluded
+or ambiguous types, review relabeling, legacy export, and supplier-country
+mismatch; CI verification of these additional tests is pending.

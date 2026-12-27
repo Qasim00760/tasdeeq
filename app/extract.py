@@ -369,6 +369,7 @@ def observe(reading: Reading, data, mime):
                 for k, v in embedded["fields"].items()
                 if k
                 in {
+                    "type",
                     "invoice_number",
                     "issue_date",
                     "currency",
