@@ -14,7 +14,7 @@ from .extract import (
     known_sample,
     observe,
 )
-from .files import storage
+from .files import SourceIntegrityError, verified_storage
 from .invoices import lock
 from .local_read import Local
 from .workflow import recheck
@@ -71,7 +71,7 @@ def process(j):
     with engine.begin() as c:
         doc = row(
             c,
-            """SELECT d.mime, (o.expires_at IS NOT NULL OR o.demo_key IS NOT NULL) AS demo
+            """SELECT d.mime, d.digest, (o.expires_at IS NOT NULL OR o.demo_key IS NOT NULL) AS demo
             FROM documents d JOIN organizations o ON d.organization_id=o.id
             WHERE d.organization_id=:o AND d.id=:i AND NOT o.deleting""",
             o=org,
@@ -97,7 +97,7 @@ def process(j):
     retry = False
     try:
         mime = doc["mime"]
-        data = storage("get", org, i)
+        data = verified_storage(org, i, doc["digest"])
         if p.name in ("gemini", "fallback"):
             if not cfg.private_external_documents_approved and not known_sample(data):
                 raise LookupError("Confidential-document permission is not configured.")
@@ -106,6 +106,8 @@ def process(j):
         with engine.begin() as c:
             sql(c, "UPDATE jobs SET phase='checking' WHERE lease=:l", l=j["lease"])
         result = observe(reading, data, mime)
+    except SourceIntegrityError as e:
+        error = str(e)
     except HTTPException:
         error = "Daily AI request limit reached. Try again tomorrow."
     except LookupError as e:

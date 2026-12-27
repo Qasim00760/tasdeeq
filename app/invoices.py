@@ -17,7 +17,7 @@ from fastapi import (
 
 from .db import User, audit, cfg, digest, engine, limit, row, rows, sql, user
 from .extract import inspect, known_sample, render
-from .files import storage
+from .files import SourceIntegrityError, storage, verified_storage
 
 router = APIRouter()
 SIGNING_KEY = cfg.file_signing_secret.encode() or secrets.token_bytes(32)
@@ -101,7 +101,7 @@ def upload(file: UploadFile, u: User = Depends(user)):
     return {"id": i, "status": "queued"}
 
 
-SELECT = """SELECT i.*, d.mime,d.name,d.pages,j.phase FROM invoices i JOIN documents d USING(organization_id,id)
+SELECT = """SELECT i.*, d.mime,d.name,d.pages,d.digest,j.phase FROM invoices i JOIN documents d USING(organization_id,id)
  LEFT JOIN jobs j ON j.invoice_id=i.id AND j.organization_id=i.organization_id AND j.kind='read'
  WHERE i.organization_id=:o"""
 
@@ -231,6 +231,15 @@ def ticket(
     }
 
 
+def verified_source(u, i, inv):
+    try:
+        return verified_storage(u.org, i, inv["digest"])
+    except SourceIntegrityError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(503, "Original invoice file is unavailable. Try again.") from exc
+
+
 @router.get("/files/{i}")
 def download(
     i: UUID,
@@ -248,8 +257,9 @@ def download(
     ):
         raise HTTPException(403, "File link expired or invalid.")
     with engine.begin() as c:
-        mime = invoice(c, u, i)["mime"]
-    data = storage("get", u.org, i)
+        inv = invoice(c, u, i)
+    mime = inv["mime"]
+    data = verified_source(u, i, inv)
     if page:
         f = io.BytesIO()
         render(data, mime, page).save(f, format="PNG")

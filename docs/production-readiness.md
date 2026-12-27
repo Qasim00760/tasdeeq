@@ -92,3 +92,41 @@ Local exploratory run with `local-labels-ocr-v4` and Tesseract 5.5.0:
 Arabic native PDF: 9/18 exact; Arabic image-only PDF: 2/18 exact, 15 missing, one wrong nonempty (fictional total 1979.61 read as 1). No raster IBAN was read correctly. The reader's PDF rendering and image preprocessing differ, so the same-pixels pair compares the full input-format pipeline, not just the OCR engine. A zero wrong count with almost all fields missing is **not** high accuracy. CI records a separate matched-format artifact with per-field and per-language exact/missing/wrong counts.
 
 First authorized private shadow pilot: restrict OCR-assisted review to supported PO-backed digital PDFs with usable native text, or separately validated structured XML. Image-only inputs (including raster-only PDFs and otherwise clear photos) require manual entry/rescan, and every field and line still needs human comparison with the source. The diagnostic is small, generated and not representative of real vendor documents; test a new permissioned anonymized batch and compare review effort and reconciled outcomes before widening the lane. No automatic accounting posting or payment.
+
+
+### Backup, source integrity and hosting costs
+
+A PostgreSQL backup alone does not recover Storage objects:
+[Supabase database backups](https://supabase.com/docs/guides/platform/backups)
+exclude object bytes. Financial-mode approval and export now check the original
+file against its upload SHA-256; a missing or changed source blocks the
+operation (including re-downloading an earlier export). All previews and
+worker reads verify the stored hash before rendering or extraction.
+
+The CI recovery drill uses two disposable local PostgreSQL databases, one
+fictional recorded invoice, independently backed-up original bytes and a
+separate restore directory. The database-only restore must deny source access
+and export; after copying the independent object backup, it reconciles
+original hash, authenticated preview, tenant denial, approval/audit history,
+PO allocation and the exact cached XLSX. The runtime is logged; it is not a
+hosted recovery-time estimate. Prior to using actual customer data, require a
+consistent maintenance-window backup of database plus private Storage objects,
+with encrypted independently retained backups, a manifest of organization and
+object identifiers and hashes, and a separate authorized test restore of both
+parts. Verify zero missing/mismatched originals before enabling approvals,
+a new signing key and revoked restored sessions, correct private bucket
+configuration and two-account isolation. The local drill is not evidence of
+recoverability of Supabase Auth or its hosted Storage service.
+
+Keep the personal portfolio demo separate from a commercial or operational
+financial pilot. [Vercel Hobby](https://vercel.com/docs/plans/hobby) is intended
+for personal non-commercial use. On [Railway Free](https://docs.railway.com/pricing/free-plan),
+the included usage allowance is limited; usage beyond credits can stop the
+service. The worker's outbound one-second database poll can interfere with
+[Railway serverless sleeping](https://docs.railway.com/deployments/serverless).
+The 512 MB container-start check is not a cost estimate or load test.
+Before relying on continuous availability, review the actual workspace
+plan, credit/reset date, no-traffic CPU/RAM and network usage, then measure
+spend and recovery under expected traffic. Do not assume a no-card demo is
+a reliable or permitted no-cost customer service. Do not buy a plan without
+the owner's decision.

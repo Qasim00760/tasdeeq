@@ -43,6 +43,35 @@ jobs:
       - run: ruff check . && mypy app && python -m pytest
       - run: npm run lint && npm test && npm run build
       - run: npm run e2e
+      - name: Exercise two-part database and original-file recovery
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          PRIVATE_PROVIDER: local
+          PRIVATE_EXTERNAL_DOCUMENTS_APPROVED: "false"
+        run: |
+          set -euo pipefail
+          start=$SECONDS
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          mkdir -p "$work/source" "$work/target"
+          ln -s "$GITHUB_WORKSPACE/public" "$work/source/public"
+          ln -s "$GITHUB_WORKSPACE/records" "$work/source/records"
+          export PYTHONPATH="$GITHUB_WORKSPACE"
+          docker exec "$PG_CONTAINER" createdb -U postgres tasdeeq_restore_source
+          docker exec "$PG_CONTAINER" createdb -U postgres tasdeeq_restore_target
+          export DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1/tasdeeq_restore_source
+          alembic upgrade head
+          (cd "$work/source" && python -m tests.restore_drill seed "$work/manifest.json")
+          # Quiescent, synthetic source; back up the database and local file separately.
+          docker exec "$PG_CONTAINER" pg_dump -U postgres -Fc tasdeeq_restore_source > "$work/db.dump"
+          cp -a "$work/source/.local/private" "$work/files-backup"
+          docker exec -i "$PG_CONTAINER" pg_restore -U postgres -d tasdeeq_restore_target --exit-on-error < "$work/db.dump"
+          export DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1/tasdeeq_restore_target
+          (cd "$work/target" && python -m tests.restore_drill missing "$work/manifest.json")
+          mkdir -p "$work/target/.local"
+          cp -a "$work/files-backup" "$work/target/.local/private"
+          (cd "$work/target" && python -m tests.restore_drill verify "$work/manifest.json")
+          echo "Synthetic recovery drill elapsed seconds: $((SECONDS-start))"
       - run: python -m scripts.evaluate --refresh && git diff --exit-code docs/evaluation.md public/quality.json
       - name: Measure private local reader on synthetic held-out documents
         run: python -m scripts.evaluate_local --split test --output /tmp/tasdeeq-local-test.json

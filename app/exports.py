@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from .bank import current_bank_ok
 from .db import User, audit, cfg, digest, engine, js, row, sql, user
 from .extract import HEAD, LINE, NUM
-from .invoices import detail, lock
+from .invoices import detail, lock, verified_source
 from .workflow import settings
 
 router = APIRouter()
@@ -160,6 +160,7 @@ def export(body: Batch, u: User = Depends(user)):
                         409,
                         "Invoice needs financial-mode verification and independent approval before export.",
                     )
+                verified_source(u, i, inv)
                 if not current_bank_ok(c, u.org, inv["fields"]):
                     raise HTTPException(
                         409,

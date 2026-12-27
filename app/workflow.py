@@ -7,7 +7,7 @@ from .bank import pending
 from .db import User, audit, cfg, engine, js, rows, sql, user
 from .extract import HEAD, LINE, norm
 from .finance import financial_checks
-from .invoices import detail, lock
+from .invoices import detail, lock, verified_source
 from .orders import match
 from .rules import DEFAULTS, check, key
 
@@ -312,6 +312,8 @@ def decide(i: UUID, body: Decision, u: User = Depends(user)):
             raise HTTPException(409, "Another approver must decide.")
         status = "rejected"
         if body.approve:
+            if cfg.financial_mode(demo=u.demo):
+                verified_source(u, i, inv)
             # Workspace row remains locked through recomputation and allocation.
             if recheck(c, u, i, inv["fields"], inv["lines"]) == "needs_review":
                 sql(

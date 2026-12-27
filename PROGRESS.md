@@ -96,7 +96,7 @@ revision or infer production readiness from the functional pass.
 
 | Original acceptance check (§14) | Current status | Evidence / remaining condition |
 |---|---|---|
-| Fresh Windows clone, README, no Docker | Not run on Windows 11 desktop; Windows native-DB CI added, result pending | New Windows Server 2025 job installs pinned dependencies, uses native PostgreSQL, starts README supervisor and Vite, and runs the browser workflow. Hosted Supabase setup remains separate. |
+| Fresh Windows clone, README, no Docker | Passed on Windows Server 2025; Windows 11 desktop / hosted Supabase not run | [Windows CI job](https://github.com/Qasim00760/tasdeeq/actions/runs/52047582736/job/160930766071) installed pinned dependencies on a fresh checkout, initialized native PostgreSQL, started README supervisor and Vite, and passed the mixed upload, keyboard correction, separate approval, XLSX and history workflow without Docker. Hosted Supabase setup remains separate. |
 | Full section 2 workflow | Passed, recorded sample | Latest Verify browser flow: mixed upload, keyboard correction, distinct approver, XLSX and history. |
 | Fresh real AI: English PDF, Arabic PDF, bilingual scan, actual phone photo | Not run | Prior 72 cached synthetic model responses are not a fresh smoke run. A genuine photo of a printed fictional sample and authorized provider key/usage are needed for scripts.live_smoke. No confidential documents. |
 | Section 6 positive and negative checks | Passed for covered rules | Latest Verify tests/test_rules.py; includes arithmetic, tax/QR, evidence and duplicates. This is not coverage of every statutory tax regime. |

@@ -3,7 +3,7 @@ from uuid import UUID
 
 import httpx
 
-from .db import cfg
+from .db import cfg, digest
 
 
 def storage(action, org, i, data=None, mime=None):
@@ -43,3 +43,24 @@ def storage(action, org, i, data=None, mime=None):
         r = httpx.get(root + "/" + key, headers=h, timeout=35)
     r.raise_for_status()
     return r.content
+
+
+class SourceIntegrityError(Exception):
+    """The persisted document is absent or no longer matches its upload hash."""
+
+
+def verified_storage(org, i, expected_digest):
+    try:
+        data = storage("get", org, i)
+    except FileNotFoundError as exc:
+        raise SourceIntegrityError("Original invoice file is missing.") from exc
+    except httpx.HTTPStatusError as exc:
+        # Preserve transient/access errors as service errors rather than claiming loss.
+        if exc.response.status_code == 404:
+            raise SourceIntegrityError("Original invoice file is missing.") from exc
+        raise
+    if digest(data) != expected_digest:
+        raise SourceIntegrityError(
+            "Original invoice file does not match its recorded hash."
+        )
+    return data

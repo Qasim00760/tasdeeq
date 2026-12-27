@@ -250,3 +250,54 @@ def test_financial_pilot_holds_excess_money_and_unit_precision():
         {"total": "1380.00"}, [{"quantity": "1.0000001"}], None, [], {}, issues
     )
     assert {x["code"] for x in issues} == {"finance_precision"}
+
+
+def test_financial_source_integrity_blocks_approval_and_export(team, monkeypatch):
+    from app.files import storage
+
+    org, t = team()
+    configure_finance(t, monkeypatch)
+    path = upload(t)
+    c = t["clerk"]
+    invoice_id = path.split("/")[-1]
+    original = storage("get", org, invoice_id)
+    assert receipt(t, "GRN-source", 2).is_success
+    assert review(t, path)["status"] == "ready_for_approval"
+    storage("put", org, invoice_id, b"changed original", "application/pdf")
+    link = "/api/v1" + c.get(path + "/ticket").json()["path"]
+    assert c.get(link).status_code == 409
+    decision = vote(t, path)
+    assert decision.status_code == 409
+    assert "recorded hash" in decision.json()["error"]["message"]
+    assert not c.get(path).json()["approvals"]
+    storage("put", org, invoice_id, original, "application/pdf")
+    assert vote(t, path).json()["status"] == "approved"
+    payload = {"format": "xlsx", "ids": [invoice_id]}
+    first = c.post("/api/v1/exports", json=payload)
+    assert first.is_success
+    storage("delete", org, invoice_id)
+    blocked = c.post("/api/v1/exports", json=payload)
+    assert blocked.status_code == 409
+    assert "missing" in blocked.json()["error"]["message"]
+    storage("put", org, invoice_id, original, "application/pdf")
+    assert c.post("/api/v1/exports", json=payload).content == first.content
+
+
+def test_reader_rejects_replaced_original_before_provider_call(team, monkeypatch):
+    from app.files import storage
+
+    from .test_read import sample
+
+    org, t = team()
+    c = t["clerk"]
+    r = c.post("/api/v1/invoices", files={"file": sample()})
+    assert r.status_code == 202
+    i = r.json()["id"]
+    storage("put", org, i, sample("instructions"), "application/pdf")
+    monkeypatch.setattr(
+        Fake, "read", lambda *a: pytest.fail("Reader called on mismatched source")
+    )
+    assert tick()
+    inv = c.get("/api/v1/invoices/" + i).json()
+    assert inv["status"] == "failed"
+    assert "recorded hash" in inv["failure"]
