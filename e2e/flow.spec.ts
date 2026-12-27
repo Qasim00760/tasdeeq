@@ -390,7 +390,7 @@ test("approver can retry the same unavailable original without losing review con
   await expect(unavailable).toHaveCount(0);
   await expect(comment).toHaveValue("Independent review notes retained");
   await expect(p.locator(".tools")).toContainText("125%");
-  await expect(p.locator(".sheet")).toHaveCSS("transform", "matrix(0, 1, -1, 0, 0)");
+  await expect(p.locator(".sheet")).toHaveCSS("transform", "matrix(0, 1, -1, 0, 0, 0)");
   await expect(p.locator(".source")).toContainText("Total");
   await expect(p.locator(".badge")).toHaveText("Ready for approval");
   expect(ticketRequests).toBe(3);
