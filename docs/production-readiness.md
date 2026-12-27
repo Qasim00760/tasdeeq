@@ -130,3 +130,40 @@ plan, credit/reset date, no-traffic CPU/RAM and network usage, then measure
 spend and recovery under expected traffic. Do not assume a no-card demo is
 a reliable or permitted no-cost customer service. Do not buy a plan without
 the owner's decision.
+
+
+### Private finance workbook handoff
+
+New financial-mode XLSX snapshots include a first-sheet Batch summary with a
+stable organization-scoped reference derived from the existing exact-selection
+export key, invoice and line counts, and actual subtotal, tax, total and amount
+due grouped by currency. Amounts are summed in Decimal from the same snapshot
+and written as exact text; missing values or unknown currency are marked
+incomplete. The XLSX filename carries the reference and the audit event for new
+batches records it. Repeat and reordered selections keep the same cached bytes;
+different selections have different references and may overlap. Pre-existing
+cached XLSX files retain their original bytes and may lack a Batch summary.
+These are reviewed data downloads, not accounting postings or payment
+instructions. Reconcile against an independently known selection/import report;
+there is no cross-currency conversion or downstream posting deduplication.
+
+XLSX preserves leading-zero identifiers as text. For CSV imports, explicitly
+set invoice, tax, bank and reference columns to Text in your spreadsheet;
+opening CSV directly may coerce identifiers. See [Microsoft's import guidance](https://support.microsoft.com/en-us/excel/keeping-leading-zeros-and-large-numbers).
+CSV/JSON schemas remain unchanged.
+
+### Perspective correction diagnostic (not integrated)
+
+One offline comparison against Qasim's public Document Scanner corner/warp
+pipeline used 24 fictional camera-simulated photos and six critical fields,
+with Tesseract 5.5.0 and OpenCV 5.1.0 outside the application. The sets contained
+oblique, flat, tightly cropped and low-contrast blurred examples, including
+marginal invoice IDs and Arabic-Indic zeros. Current versus warp-only
+(exact / missing / wrong nonempty): oblique 5 / 65 / 2 vs 16 / 52 / 4;
+flat 7 / 10 / 1 vs 7 / 11 / 0; cropped 0 / 36 / 0 in both; low contrast
+1 / 17 / 0 vs 5 / 12 / 1. The crop guard rejected six false quadrilaterals;
+oblique p95 runtime 1.14 vs 1.21 seconds. New false Arabic IDs and totals
+and one truncated English tax ID disqualify integration despite some English
+gains. The existing reader, original source and all manual-review requirements
+remain unchanged. These are simulated photos, not physical phone captures or
+representative customer invoice validation.

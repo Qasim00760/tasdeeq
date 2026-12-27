@@ -234,7 +234,7 @@ test("private structured invoice, receipt hold, full review and independent expo
     await p.getByLabel("Select TEST-001").check();
     const file = p.waitForEvent("download");
     await btn(p, "Export selected").click();
-    expect((await file).suggestedFilename()).toBe("invoices.xlsx");
+    expect((await file).suggestedFilename()).toMatch(/^invoices-[a-f0-9]{24}\.xlsx$/);
     await expect(p.locator("tr").filter({ hasText: "TEST-001" })).toContainText("Exported");
     await nav(p, "Bank changes");
     await expect(p.getByRole("heading", {name:"Supplier bank changes"})).toBeVisible();
@@ -307,10 +307,10 @@ test("private Arabic raster scan, manual lines, receipt match and reconciled XLS
     const file = p.waitForEvent("download");
     await btn(p, "Export selected").click();
     const download = await file;
-    expect(download.suggestedFilename()).toBe("invoices.xlsx");
+    expect(download.suggestedFilename()).toMatch(/^invoices-[a-f0-9]{24}\.xlsx$/);
     const path = await download.path();
     expect(path).not.toBeNull();
-    execFileSync("python", ["-m", "tests.browser_finance", "verify-export", path!]);
+    execFileSync("python", ["-m", "tests.browser_finance", "verify-export", path!, download.suggestedFilename()]);
     await expect(p.locator("tbody tr")).toContainText("Exported");
   } finally {
     execFileSync("python", ["-m", "tests.browser_finance", "cleanup", setup.org]);

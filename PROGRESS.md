@@ -137,3 +137,15 @@ The Pillow dependency audit remains failed. Structured acceptance is narrowed
 to an explicit Saudi standard type/profile, with regression tests for excluded
 or ambiguous types, review relabeling, legacy export, and supplier-country
 mismatch; CI verification of these additional tests is pending.
+
+
+Dec 27: [Verify 52071588185](https://github.com/Qasim00760/tasdeeq/actions/runs/52071588185)
+on 62c3552 passed 127 Python, 15 frontend and eight browser tests (150 functional
+checks), the native Windows README workflow, two-part recovery, both OCR
+reports, cached evaluation, secrets and combined container. Only the Pillow
+security audit failed. The local geometry-only diagnostic introduced new
+critical OCR errors despite higher exact reads, so it was not integrated.
+New private-finance workbook snapshots now have a stable batch reference,
+actual per-currency totals and counts. Independent reconciliation and legacy
+cached bytes are preserved; no posting or payment. New unit and mixed-currency
+API/browser regression checks run in Verify.

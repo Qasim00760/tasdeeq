@@ -15,6 +15,7 @@ app.add_middleware(
     allow_origins=[cfg.frontend_url],
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
+    expose_headers=["Content-Disposition"],
 )
 api = APIRouter(prefix="/api/v1")
 

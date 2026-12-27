@@ -47,11 +47,24 @@ def arabic_scan():
     return output.getvalue()
 
 
-def verify_export(path):
+def verify_export(path, filename):
     from openpyxl import load_workbook
 
     with open(path, "rb") as source:
         book = load_workbook(source, read_only=True, data_only=True)
+        summary = book["Batch summary"]
+        assert book.sheetnames[0] == "Batch summary"
+        assert filename == f"invoices-{summary['B2'].value}.xlsx"
+        assert summary["B3"].value == 1 and summary["B4"].value == 1
+        assert list(summary.values)[7] == (
+            "SAR",
+            1,
+            1,
+            "1200.00",
+            "180.00",
+            "1380.00",
+            "INCOMPLETE (1 missing)",
+        )
         sheets = {}
         for name in ("Invoices", "Line items"):
             rows = list(book[name].values)
@@ -73,8 +86,8 @@ def verify_export(path):
 if __name__ == "__main__":
     if not cfg.local_files or cfg.provider != "fake":
         raise SystemExit("Use a disposable local database only")
-    if len(sys.argv) == 3 and sys.argv[1] == "verify-export":
-        verify_export(sys.argv[2])
+    if len(sys.argv) == 4 and sys.argv[1] == "verify-export":
+        verify_export(sys.argv[2], sys.argv[3])
     elif len(sys.argv) == 3 and sys.argv[1] == "cleanup":
         with engine.begin() as c:
             sql(

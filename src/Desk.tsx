@@ -175,7 +175,11 @@ export default function Desk({
     fail("");
     try {
       const data = await api("/exports", { ids: selected, format });
-      if (data instanceof Blob) download(data, "invoices." + format);
+      if (data instanceof Blob)
+        download(
+          data,
+          (data as Blob & { filename?: string }).filename ?? "invoices." + format,
+        );
       say(data.status ?? "Export downloaded");
       pick([]);
       reload((v) => v + 1);
