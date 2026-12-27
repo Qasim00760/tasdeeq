@@ -167,3 +167,29 @@ and one truncated English tax ID disqualify integration despite some English
 gains. The existing reader, original source and all manual-review requirements
 remain unchanged. These are simulated photos, not physical phone captures or
 representative customer invoice validation.
+
+
+### Bounded public demo housekeeping
+
+The shared worker gives the invoice queue a claim before each bounded demo
+cleanup batch. Migration 005 records a durable cleanup lease, retry time,
+attempt count and cursor on the already RLS-protected organizations table.
+Expired workspaces remain inaccessible and expired/deleting organizations
+cannot claim queued invoice jobs. One cleanup step deletes at most 1,000 exact
+UUID-based object keys through the supported Storage API (not object metadata
+SQL), with no database transaction held during network I/O. Only a successful
+removal advances the cursor or deletes the organization's application rows.
+A partial failure leaves the rows and cursor intact; backoff allows the next
+healthy expired workspace to progress and retry safely after earlier keys are
+already absent. Active or non-expiring workspaces are not selected. The
+single worker may still wait for one request, spare-workspace preparation or
+a long invoice parse; measure live queue age and isolation under load before
+a customer pilot. Storage version retention is a separate hosted setting.
+See [Supabase delete objects](https://supabase.com/docs/guides/storage/management/delete-objects).
+No hosted deletion or traffic test is implied by these disposable fixtures.
+
+Monitor aggregate queue age and backlog separately from expired demo count,
+oldest eligible expiry and cleanup_attempts. Alert on age/backlog growth or
+repeated cleanup errors; use only aggregate operational counts, not invoices
+or file keys. Hosted versioning, private retention and disaster recovery
+remain separate verification tasks.

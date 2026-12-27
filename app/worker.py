@@ -24,8 +24,10 @@ def claim():
     with engine.begin() as c:
         j = row(
             c,
-            """WITH next AS (SELECT organization_id,invoice_id,kind FROM jobs
-        WHERE available<=now() ORDER BY available FOR UPDATE SKIP LOCKED LIMIT 1)
+            """WITH next AS (SELECT j.organization_id,j.invoice_id,j.kind FROM jobs j
+        JOIN organizations o ON o.id=j.organization_id
+        WHERE j.available<=now() AND NOT o.deleting AND (o.expires_at IS NULL OR o.expires_at>now())
+        ORDER BY j.available FOR UPDATE OF j SKIP LOCKED LIMIT 1)
         UPDATE jobs j SET lease=gen_random_uuid(),attempts=attempts+1,phase=CASE WHEN j.kind='read' THEN 'reading' ELSE j.phase END,available=now()+interval '3 minutes'
         FROM next WHERE j.organization_id=next.organization_id AND j.invoice_id=next.invoice_id AND j.kind=next.kind RETURNING j.*""",
         )
@@ -73,7 +75,8 @@ def process(j):
             c,
             """SELECT d.mime, d.digest, (o.expires_at IS NOT NULL OR o.demo_key IS NOT NULL) AS demo
             FROM documents d JOIN organizations o ON d.organization_id=o.id
-            WHERE d.organization_id=:o AND d.id=:i AND NOT o.deleting""",
+            WHERE d.organization_id=:o AND d.id=:i AND NOT o.deleting
+            AND (o.expires_at IS NULL OR o.expires_at>now())""",
             o=org,
             i=i,
         )
@@ -182,18 +185,29 @@ def tick():
     return bool(j)
 
 
+def work_cycle(sweep_due):
+    # Give the invoice queue a turn before each bounded housekeeping batch.
+    from .demo import cleanup
+
+    worked = tick()
+    cleaned = cleanup() if sweep_due else False
+    return worked, cleaned
+
+
 def run():
     print("Worker ready", flush=True)
-    from .demo import cleanup, prepare
+    from .demo import prepare
 
     sweep = spare = 0.0
     while True:
         try:
-            if time.monotonic() > sweep:
+            due = time.monotonic() > sweep
+            if due:
                 sweep = time.monotonic() + 60
-                while cleanup():
-                    pass
-            if tick():
+            worked, cleaned = work_cycle(due)
+            if cleaned:
+                sweep = time.monotonic() + 5
+            if worked:
                 continue
             # Refill demos only when no invoice is waiting. Back off if it fails.
             if time.monotonic() > spare:

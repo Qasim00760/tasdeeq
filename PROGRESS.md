@@ -149,3 +149,15 @@ New private-finance workbook snapshots now have a stable batch reference,
 actual per-currency totals and counts. Independent reconciliation and legacy
 cached bytes are preserved; no posting or payment. New unit and mixed-currency
 API/browser regression checks run in Verify.
+
+
+Dec 27: [Verify 52090902807](https://github.com/Qasim00760/tasdeeq/actions/runs/52090902807)
+on 348516c passed 129 Python, 15 frontend and eight browser functional checks,
+including mixed-currency batch reconciliation, overlap/legacy cache, plus
+recovery, OCR, cached evaluation, secrets and container. Native Windows browser
+passed and both Windows retries completed successfully after a transient
+cleanup race and runner startup fault. Only Pillow security audit failed.
+Migration 005 and bounded demo cleanup now separate housekeeping from invoice
+claims, preserve durable retry state, and batch exact storage removals. New
+fault-injection and chunk-cursor tests require CI verification; no hosted
+cleanup or private retention claim.
